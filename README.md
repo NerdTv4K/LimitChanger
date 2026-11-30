@@ -49,3 +49,9 @@ Please open an issue here or comment on the Workshop page and include:
 - whether full mode was on or off,
 - your list of enabled mods,
 - `output_log.txt` from `Cities_Data` and, in full mode, `Cities_Data/Logs/LimityBezGranic.Patch.log`.
+
+## Support
+
+Limit Changer is and will stay completely free. If you like it and want to support further development:
+
+[![Donate via Tipply](https://i.imgur.com/8OtY6Ub.png)](https://tipply.pl/@NerdowniaTV)
