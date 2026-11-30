@@ -32,19 +32,24 @@ namespace LimityBezGranic
             "TreeTool.ApplyBrush", "WeatherManager.FindStrikeTarget",
         };
 
+        // Nazwa innego moda, któremu zostawiono limit drzew (null = limit podnosi Limit Changer).
+        internal static string ObcyMod;
+
         internal static void Zastosuj()
         {
             // Inne mody od limitu drzew łatają te same metody – dwie łatki naraz psują renderowanie drzew.
             foreach (string zestaw in new[] { "TreeControl", "TreeUnlimiter" })
                 if (Latki.WlaczonyZestaw(zestaw))
                 {
-                    string uwaga = Jezyk.T("uwaga_drzewa", zestaw);
+                    ObcyMod = zestaw == "TreeUnlimiter" ? "Unlimited Trees" : "Tree Control";
+                    string uwaga = Jezyk.T("uwaga_drzewa", ObcyMod);
                     if (!Siatka.Uwagi.Contains(uwaga)) Siatka.Uwagi.Add(uwaga);
                     Log.Info(uwaga);
                     return;
                 }
             if (Latki.WlaczonyMod("Unlimited Trees Mod"))
             {
+                ObcyMod = "Unlimited Trees";
                 Log.Info("Drzewa: włączony jest Unlimited Trees – zostawiam ten limit jemu.");
                 return;
             }

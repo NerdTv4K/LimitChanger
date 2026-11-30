@@ -109,6 +109,15 @@ namespace LimityBezGranic
                 "Деревья: без изменений – лимитом деревьев управляет включённый мод {0}.",
                 "Árvores: inalterado – o limite de árvores é controlado pelo mod ativo {0}.",
                 "树木：未改变 —— 树木上限由已启用的模组 {0} 管理。" },
+            ["uwaga_drzewa_stoi"] = new[] {
+                "Warning: {0} handles the tree limit but has NOT raised it – it is still {1}. Disable {0} and restart the game – Limit Changer will then raise the tree limit to 2 097 152.",
+                "Uwaga: {0} obsługuje limit drzew, ale go NIE podniósł – nadal wynosi {1}. Wyłącz {0} i uruchom grę ponownie – wtedy Limit Changer podniesie limit drzew do 2 097 152.",
+                "Achtung: {0} übernimmt das Baumlimit, hat es aber NICHT erhöht – es liegt weiter bei {1}. Deaktiviere {0} und starte das Spiel neu – dann erhöht Limit Changer das Baumlimit auf 2 097 152.",
+                "Attention : {0} gère la limite d'arbres mais ne l'a PAS augmentée – elle reste à {1}. Désactivez {0} et relancez le jeu – Limit Changer portera alors la limite à 2 097 152.",
+                "Atención: {0} gestiona el límite de árboles pero NO lo ha aumentado – sigue en {1}. Desactiva {0} y reinicia el juego – Limit Changer subirá el límite a 2 097 152.",
+                "Внимание: {0} управляет лимитом деревьев, но НЕ повысил его – он по-прежнему {1}. Отключите {0} и перезапустите игру – тогда Limit Changer поднимет лимит до 2 097 152.",
+                "Atenção: {0} controla o limite de árvores, mas NÃO o aumentou – continua em {1}. Desative {0} e reinicie o jogo – o Limit Changer aumentará o limite para 2 097 152.",
+                "注意：{0} 接管了树木上限，但没有提高它 —— 仍为 {1}。请禁用 {0} 并重新启动游戏，Limit Changer 会将树木上限提高到 2 097 152。" },
             ["uwaga_pelny"] = new[] {
                 "Full mode is off – buildings, roads, nodes, zone blocks, vehicles, props and moving citizens stop at 65 536. Enable full mode in the mod options (requires PatchLoader).",
                 "Pełny tryb wyłączony – budynki, drogi, węzły, bloki stref, pojazdy, obiekty dekoracyjne i postacie w ruchu kończą się na 65 536. Pełny tryb włączysz w opcjach moda (wymaga PatchLoader).",

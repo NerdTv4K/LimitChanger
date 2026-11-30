@@ -105,7 +105,11 @@ namespace LimityBezGranic
             y = Dodaj(Jezyk.T("propy"), 65536, () => PropManager.instance.m_propCount, () => PropManager.instance.m_props.m_size, y);
 
             // Limity zostawione na wartości gry (niezgodne mody) – krótka informacja pod listą.
-            foreach (string uwaga in Siatka.Uwagi)
+            var uwagi = new List<string>(Siatka.Uwagi);
+            // Inny mod przejął limit drzew, ale go nie podniósł – powiedz graczowi, co zrobić.
+            if (Drzewa.ObcyMod != null && TreeManager.exists && TreeManager.instance.m_trees.m_size <= 262144)
+                uwagi.Insert(0, Jezyk.T("uwaga_drzewa_stoi", Drzewa.ObcyMod, TreeManager.instance.m_trees.m_size.ToString("#,0", Liczby)));
+            foreach (string uwaga in uwagi)
             {
                 var opis = AddUIComponent<UILabel>();
                 opis.autoSize = false;
