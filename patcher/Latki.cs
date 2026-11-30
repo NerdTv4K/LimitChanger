@@ -1,0 +1,418 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Mono.Cecil;
+using Patch.API;
+
+namespace LimityBezGranic.Patch
+{
+    // Wspólny stan łatek (PatchLoader wykonuje je przed startem gry).
+    internal static class Stan
+    {
+        internal static HashSet<string> Klucze, Podwojne;
+        internal static string FolderGry;
+        internal static AssemblyDefinition ICities;
+        internal static AnalizaId Analiza;
+        internal static string PlikLogu;
+
+        // Zgoda gracza (okno w menu głównym / opcje moda) zapisana w pliku: „tak” = przerabiamy grę i podmieniamy DLL modów.
+        internal const string NazwaPlikuZgody = "LimityBezGranic_zgoda.txt";
+        internal static bool Zgoda(IPaths p)
+        {
+            try
+            {
+                var f = Path.Combine(p.AppDataPath, NazwaPlikuZgody);
+                return File.Exists(f) && File.ReadAllText(f).Trim().Equals("tak", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        internal static void Log(string tekst)
+        {
+            try { if (PlikLogu != null) File.AppendAllText(PlikLogu, DateTime.Now.ToString("HH:mm:ss.fff") + " " + tekst + Environment.NewLine); }
+            catch { }
+        }
+    }
+
+    // 1) Assembly-CSharp + ICities: numery wszystkich obiektów ushort → uint; zapis numerów 24-bitowy; limit postaci w ruchu.
+    //    Tylko za zgodą gracza – bez niej gra zostaje bez zmian (mod działa wtedy w trybie 65 536).
+    public sealed class PatchGry : IPatch
+    {
+        public int PatchOrderAsc => 1000; // po FPS Booster i Skyve – analiza obejmuje też ich zmiany
+        public AssemblyToPatch PatchTarget => new AssemblyToPatch("Assembly-CSharp", new Version(0, 0, 0, 0));
+
+        public AssemblyDefinition Execute(AssemblyDefinition assemblyDefinition, ILogger logger, string patcherWorkingPath, IPaths gamePaths)
+        {
+            Stan.PlikLogu = Path.Combine(gamePaths.LogsPath, "LimityBezGranic.Patch.log"); // log czyści PatchModow (pierwsza łatka)
+            if (!Stan.Zgoda(gamePaths))
+            {
+                Stan.Log("Brak zgody gracza (" + Stan.NazwaPlikuZgody + ") – gra i mody bez zmian.");
+                logger.Info("Limity Bez Granic: brak zgody – bez zmian");
+                return assemblyDefinition;
+            }
+            var start = DateTime.Now;
+            try
+            {
+                var mod = assemblyDefinition.MainModule;
+                var resolver = new DefaultAssemblyResolver();
+                resolver.AddSearchDirectory(gamePaths.ManagedFolderPath);
+                var icities = AssemblyDefinition.ReadAssembly(Path.Combine(gamePaths.ManagedFolderPath, "ICities.dll"),
+                    new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate });
+                var a = Obiekty.AnalizujGre(mod, icities.MainModule);
+                var klucze = new HashSet<string>(a.SlotyId());
+                klucze.Remove(AnalizaId.Korzen);
+                PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
+                PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(a, mod, icities.MainModule);
+                PrzerobkaModu.TypyLatek = new HashSet<string>(Obiekty.Typy);
+                var przer = new PrzerabiaczId(mod, a);
+                przer.Wykonaj();
+                Postacie.Stale(przer);
+                var bledy = new List<string>(przer.Bledy);
+                SerializerId.Przerob(mod, a, WbudowaneId.Utworz(mod), przer.Raport, bledy);
+                Pakowanie.Przerob(mod, przer.Raport, bledy);
+                foreach (var r in przer.Raport) Stan.Log("Gra: " + r);
+                foreach (var b in bledy) Stan.Log("Gra ! " + b);
+                Stan.ICities = icities;
+                Stan.Analiza = a;
+                Stan.Klucze = klucze;
+                Stan.Podwojne = new HashSet<string>(a.PodwojneUzyte);
+                Stan.FolderGry = gamePaths.ManagedFolderPath;
+                PrzerobkaModu.FolderyModow.Clear();
+                foreach (var f in new[] { gamePaths.WorkshopModsPath, gamePaths.AppDataModsPath, gamePaths.FilesModsPath })
+                    if (!string.IsNullOrEmpty(f)) PrzerobkaModu.FolderyModow.Add(f);
+                Stan.Log("Numery obiektów → uint; postacie w ruchu: limit " + Postacie.Limit + "; przeróbka gry " + (int)(DateTime.Now - start).TotalMilliseconds + " ms, miejsc " + klucze.Count);
+                logger.Info("Limity Bez Granic: numery obiektów ushort → uint");
+            }
+            catch (Exception e)
+            {
+                Stan.Klucze = null; // mody zostaną przywrócone do oryginałów
+                Stan.ICities = null;
+                Stan.Log("BŁĄD przeróbki gry: " + e);
+                logger.Error("Limity Bez Granic: " + e);
+                throw; // PatchLoader zostawi wtedy oryginalny Assembly-CSharp
+            }
+            return assemblyDefinition;
+        }
+    }
+
+    // 1b) ICities: wersja przerobiona razem z grą w PatchGry (PatchLoader ładuje zestawy dopiero po wszystkich łatkach).
+    public sealed class PatchICities : IPatch
+    {
+        public int PatchOrderAsc => 1002;
+        // Bez zgody: cel Assembly-CSharp (no-op), żeby PatchLoader nie wczytywał osobno ICities. Ze zgodą: prawdziwa wersja
+        // ICities z dysku (wpis z inną wersją PatchLoader traktuje jako osobny zestaw).
+        public AssemblyToPatch PatchTarget
+        {
+            get
+            {
+                try
+                {
+                    var dane = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Colossal Order\\Cities_Skylines");
+                    var zgoda = Path.Combine(dane, Stan.NazwaPlikuZgody);
+                    if (!File.Exists(zgoda) || !File.ReadAllText(zgoda).Trim().Equals("tak", StringComparison.OrdinalIgnoreCase))
+                        return new AssemblyToPatch("Assembly-CSharp", new Version(0, 0, 0, 0));
+                    var ic = Path.Combine(Directory.GetCurrentDirectory(), "Cities_Data\\Managed\\ICities.dll");
+                    var wersja = File.Exists(ic) ? System.Reflection.AssemblyName.GetAssemblyName(ic).Version : new Version(0, 0, 0, 0);
+                    return new AssemblyToPatch("ICities", wersja);
+                }
+                catch { return new AssemblyToPatch("Assembly-CSharp", new Version(0, 0, 0, 0)); }
+            }
+        }
+
+        public AssemblyDefinition Execute(AssemblyDefinition assemblyDefinition, ILogger logger, string patcherWorkingPath, IPaths gamePaths)
+        {
+            // Przeróbka W MIEJSCU zestawu przekazanego przez PatchLoader (podmiana na inny obiekt psuła wczytywanie
+            // przerobionych zestawów – gra dostawała oryginalny ColossalManaged).
+            if (Stan.Analiza == null || assemblyDefinition.Name.Name != "ICities") return assemblyDefinition;
+            var pi = new PrzerabiaczId(assemblyDefinition.MainModule, Stan.Analiza);
+            pi.Wykonaj();
+            foreach (var r in pi.Raport) Stan.Log("ICities: " + r);
+            foreach (var b in pi.Bledy) Stan.Log("ICities ! " + b);
+            return assemblyDefinition;
+        }
+    }
+
+    // 2) Mody: gra (przez Skyve) używa oryginalnego ColossalManaged, więc wczytywania modów nie da się przechwycić w pamięci.
+    //    Za zgodą gracza przerobione DLL modów zapisujemy w miejsce oryginałów (oryginał obok jako *.dll.lbg_oryginal),
+    //    a bez zgody albo gdy przeróbka gry się nie udała – przywracamy oryginały. Spis podmienionych: LimityBezGranic_podmienione.txt.
+    //    (Cel ColossalManaged służy tylko do uruchomienia tej łatki po PatchGry – sam zestaw zostaje bez zmian.)
+    public sealed class PatchModow : IPatch
+    {
+        // Na samym początku (przed Skyve i FPS Booster): później ich łatki trzymają otwarte DLL modów (TMPE.API.dll,
+        // UnifiedUILib.dll…) i zapis kończył się „Sharing violation” – mod zostawał w połowie przerobiony.
+        // Cel Assembly-CSharp (bez zmian), NIE ColossalManaged („ColossalManaged 0.0.0.0” PatchLoader wczytywał osobno z dysku).
+        public int PatchOrderAsc => -1000;
+        public AssemblyToPatch PatchTarget => new AssemblyToPatch("Assembly-CSharp", new Version(0, 0, 0, 0));
+
+        private const string Kopia = ".lbg_oryginal";
+
+        public AssemblyDefinition Execute(AssemblyDefinition assemblyDefinition, ILogger logger, string patcherWorkingPath, IPaths gamePaths)
+        {
+            Stan.PlikLogu = Path.Combine(gamePaths.LogsPath, "LimityBezGranic.Patch.log");
+            try { File.WriteAllText(Stan.PlikLogu, ""); } catch { }
+            try
+            {
+                var spisPlik = Path.Combine(gamePaths.AppDataPath, "LimityBezGranic_podmienione.txt");
+                var spis = WczytajSpis(spisPlik);
+                // Stary folder podręczny z wcześniejszych wersji.
+                try { var stary = Path.Combine(gamePaths.AppDataPath, "LimityBezGranic_przerobione"); if (Directory.Exists(stary)) Directory.Delete(stary, true); } catch { }
+                bool podmieniac = Stan.Zgoda(gamePaths);
+                var nowy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (podmieniac)
+                {
+                    // Pamięć przerobionych DLL: jeśli gra, łatka i oryginały wszystkich modów są takie same jak przy
+                    // poprzednim starcie, podkładamy zapamiętane przeróbki (sekunda zamiast analizy gry i przeróbki modów).
+                    var start = DateTime.Now;
+                    var oryginaly = ZbierzOryginaly(gamePaths, spis);
+                    var klucz = KluczPamieci(gamePaths, oryginaly);
+                    var zPamieci = ZPamieci(gamePaths, klucz, oryginaly);
+                    if (zPamieci != null)
+                    {
+                        nowy = zPamieci;
+                        Stan.Log("Mody: z pamięci " + nowy.Count + " DLL w " + (int)(DateTime.Now - start).TotalMilliseconds + " ms");
+                    }
+                    else if (Analizuj(gamePaths))
+                    {
+                        przerobione.Clear();
+                        nowy = Podmien(oryginaly, spis);
+                        Zapamietaj(gamePaths, klucz, nowy);
+                    }
+                    else podmieniac = false;
+                }
+                // Wszystko, co było podmienione, a teraz nie jest – przywracamy.
+                foreach (var kv in spis)
+                    if (!nowy.ContainsKey(kv.Key)) Przywroc(kv.Key, kv.Value);
+                File.WriteAllLines(spisPlik, nowy.Select(kv => kv.Key + "|" + kv.Value).ToArray());
+                Stan.Log(podmieniac ? "Mody: podmienionych DLL " + nowy.Count : "Mody: oryginały przywrócone (" + spis.Count + ")");
+            }
+            catch (Exception e) { Stan.Log("BŁĄD podmiany modów: " + e); }
+            return assemblyDefinition;
+        }
+
+        // Analiza gry i ICities z dysku – tylko do kluczy dla przeróbki modów (grę przerabia potem PatchGry na zestawie PatchLoadera).
+        private static bool Analizuj(IPaths gamePaths)
+        {
+            try
+            {
+                var start = DateTime.Now;
+                var resolver = new DefaultAssemblyResolver();
+                resolver.AddSearchDirectory(gamePaths.ManagedFolderPath);
+                var rp = new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate };
+                var gra = AssemblyDefinition.ReadAssembly(Path.Combine(gamePaths.ManagedFolderPath, "Assembly-CSharp.dll"), rp).MainModule;
+                var ic = AssemblyDefinition.ReadAssembly(Path.Combine(gamePaths.ManagedFolderPath, "ICities.dll"), rp).MainModule;
+                var a = Obiekty.AnalizujGre(gra, ic);
+                var klucze = new HashSet<string>(a.SlotyId());
+                klucze.Remove(AnalizaId.Korzen);
+                PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
+                PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(a, gra, ic);
+                PrzerobkaModu.TypyLatek = new HashSet<string>(Obiekty.Typy);
+                PrzerobkaModu.FolderyModow.Clear();
+                foreach (var f in new[] { gamePaths.WorkshopModsPath, gamePaths.AppDataModsPath, gamePaths.FilesModsPath })
+                    if (!string.IsNullOrEmpty(f)) PrzerobkaModu.FolderyModow.Add(f);
+                Stan.Klucze = klucze;
+                Stan.Podwojne = new HashSet<string>(a.PodwojneUzyte);
+                Stan.FolderGry = gamePaths.ManagedFolderPath;
+                Stan.Log("Mody: analiza gry z dysku " + (int)(DateTime.Now - start).TotalMilliseconds + " ms, miejsc " + klucze.Count);
+                return true;
+            }
+            catch (Exception e) { Stan.Log("BŁĄD analizy gry dla modów: " + e); return false; }
+        }
+
+        private static Dictionary<string, string> WczytajSpis(string plik)
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!File.Exists(plik)) return d;
+            foreach (var l in File.ReadAllLines(plik))
+            {
+                int k = l.LastIndexOf('|');
+                if (k > 0) d[l.Substring(0, k)] = l.Substring(k + 1);
+            }
+            return d;
+        }
+
+        private static string Skrot(byte[] b)
+        {
+            using (var md5 = System.Security.Cryptography.MD5.Create())
+                return BitConverter.ToString(md5.ComputeHash(b)).Replace("-", "");
+        }
+
+        // Przywraca oryginał, jeśli plik to nadal nasza przerobiona wersja (Steam mógł go już podmienić na nowy oryginał).
+        private static void Przywroc(string sciezka, string skrotPrzerobionego)
+        {
+            try
+            {
+                var kopia = sciezka + Kopia;
+                if (File.Exists(sciezka) && File.Exists(kopia) && Skrot(File.ReadAllBytes(sciezka)) == skrotPrzerobionego)
+                    File.Copy(kopia, sciezka, true);
+                if (File.Exists(kopia)) File.Delete(kopia);
+                Stan.Log("Przywrócono: " + sciezka);
+            }
+            catch (Exception e) { Stan.Log("BŁĄD przywracania " + sciezka + ": " + e.Message); }
+        }
+
+        // Oryginalne bajty DLL modów, folder po folderze: z kopii, jeśli plik to nasza wcześniejsza przeróbka;
+        // inaczej sam plik (nowy lub zaktualizowany mod).
+        private static List<KeyValuePair<string, List<KeyValuePair<string, byte[]>>>> ZbierzOryginaly(IPaths gamePaths, Dictionary<string, string> spis)
+        {
+            var wynik = new List<KeyValuePair<string, List<KeyValuePair<string, byte[]>>>>();
+            foreach (var baza in new[] { gamePaths.WorkshopModsPath, gamePaths.AppDataModsPath, gamePaths.FilesModsPath })
+            {
+                if (string.IsNullOrEmpty(baza) || !Directory.Exists(baza)) continue;
+                foreach (var folder in Directory.GetDirectories(baza))
+                {
+                    var pliki = new List<KeyValuePair<string, byte[]>>();
+                    foreach (var d in Directory.GetFiles(folder, "*.dll", SearchOption.TopDirectoryOnly))
+                    {
+                        var n = Path.GetFileName(d);
+                        if (n.StartsWith("0Harmony") || n.StartsWith("CitiesHarmony") || n.StartsWith("Mono.") || n.StartsWith("System.")) continue;
+                        var bajty = File.ReadAllBytes(d);
+                        var kopia = d + Kopia;
+                        if (spis.TryGetValue(d, out var s) && File.Exists(kopia) && Skrot(bajty) == s) bajty = File.ReadAllBytes(kopia);
+                        pliki.Add(new KeyValuePair<string, byte[]>(d, bajty));
+                    }
+                    if (pliki.Count > 0) wynik.Add(new KeyValuePair<string, List<KeyValuePair<string, byte[]>>>(folder, pliki));
+                }
+            }
+            return wynik;
+        }
+
+        // ---------- Pamięć przerobionych DLL ----------
+        // Klucz: wersja łatki (MVID), pliki gry, z którymi przerabiamy, oraz ścieżki i skróty oryginałów WSZYSTKICH modów
+        // (przeróbka modu zależy też od innych modów). Każda zmiana któregoś z nich = przeróbka od nowa.
+        private static readonly Dictionary<string, byte[]> przerobione = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        private static string FolderPamieci(IPaths p) => Path.Combine(p.AppDataPath, "LimityBezGranic_pamiec");
+
+        private static string KluczPamieci(IPaths gamePaths, List<KeyValuePair<string, List<KeyValuePair<string, byte[]>>>> oryginaly)
+        {
+            var sb = new System.Text.StringBuilder("v1|" + typeof(Stan).Assembly.ManifestModule.ModuleVersionId + "\n");
+            foreach (var n in new[] { "Assembly-CSharp.dll", "ICities.dll", "ColossalManaged.dll" })
+            {
+                var f = Path.Combine(gamePaths.ManagedFolderPath, n);
+                sb.Append(n).Append('|').Append(File.Exists(f) ? Skrot(File.ReadAllBytes(f)) : "-").Append('\n');
+            }
+            foreach (var folder in oryginaly)
+                foreach (var p in folder.Value)
+                    sb.Append(p.Key).Append('|').Append(Skrot(p.Value)).Append('\n');
+            return Skrot(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+        }
+
+        // Podkłada zapamiętane przeróbki. null = brak pamięci, inny klucz albo błąd (wtedy wszystko cofnięte – pełna przeróbka).
+        private static Dictionary<string, string> ZPamieci(IPaths gamePaths, string klucz, List<KeyValuePair<string, List<KeyValuePair<string, byte[]>>>> oryginaly)
+        {
+            var folder = FolderPamieci(gamePaths);
+            var indeks = Path.Combine(folder, "indeks.txt");
+            try
+            {
+                if (!File.Exists(indeks)) return null;
+                var linie = File.ReadAllLines(indeks);
+                if (linie.Length == 0 || linie[0] != klucz) { Stan.Log("Mody: pamięć nieaktualna (zmiana gry, łatki albo modów) – przeróbka od nowa"); return null; }
+                var oryg = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+                foreach (var f in oryginaly) foreach (var p in f.Value) oryg[p.Key] = p.Value;
+                var wpisy = new List<string[]>();
+                for (int i = 1; i < linie.Length; i++)
+                {
+                    var c = linie[i].Split('|');
+                    if (c.Length != 3 || !oryg.ContainsKey(c[0])) return null;
+                    var plik = Path.Combine(folder, c[2]);
+                    if (!File.Exists(plik)) return null;
+                    wpisy.Add(c);
+                }
+                var nowy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    foreach (var c in wpisy)
+                    {
+                        var bajty = File.ReadAllBytes(Path.Combine(folder, c[2]));
+                        if (Skrot(bajty) != c[1]) throw new IOException("uszkodzony plik pamięci " + c[2]);
+                        File.WriteAllBytes(c[0] + Kopia, oryg[c[0]]);
+                        File.WriteAllBytes(c[0], bajty);
+                        nowy[c[0]] = c[1];
+                    }
+                    return nowy;
+                }
+                catch (Exception e)
+                {
+                    Stan.Log("Mody: pamięć nie zadziałała (" + e.Message + ") – cofam i przerabiam od nowa");
+                    foreach (var p in nowy.Keys)
+                        try { File.WriteAllBytes(p, oryg[p]); File.Delete(p + Kopia); } catch { }
+                    return null;
+                }
+            }
+            catch (Exception e) { Stan.Log("Mody: błąd odczytu pamięci: " + e.Message); return null; }
+        }
+
+        private static void Zapamietaj(IPaths gamePaths, string klucz, Dictionary<string, string> nowy)
+        {
+            var folder = FolderPamieci(gamePaths);
+            try
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                Directory.CreateDirectory(folder);
+                var linie = new List<string> { klucz };
+                foreach (var kv in nowy)
+                {
+                    if (!przerobione.TryGetValue(kv.Key, out var bajty)) continue;
+                    var nazwa = Skrot(System.Text.Encoding.UTF8.GetBytes(kv.Key.ToLowerInvariant())) + ".dll";
+                    File.WriteAllBytes(Path.Combine(folder, nazwa), bajty);
+                    linie.Add(kv.Key + "|" + kv.Value + "|" + nazwa);
+                }
+                File.WriteAllLines(Path.Combine(folder, "indeks.txt"), linie.ToArray());
+                Stan.Log("Mody: zapamiętano " + (linie.Count - 1) + " przerobionych DLL");
+            }
+            catch (Exception e)
+            {
+                Stan.Log("Mody: nie udało się zapisać pamięci: " + e.Message);
+                try { Directory.Delete(folder, true); } catch { }
+            }
+        }
+
+        private static Dictionary<string, string> Podmien(List<KeyValuePair<string, List<KeyValuePair<string, byte[]>>>> oryginaly, Dictionary<string, string> spis)
+        {
+            var nowy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var start = DateTime.Now;
+            foreach (var wpis in oryginaly)
+            {
+                {
+                    var folder = wpis.Key;
+                    var pliki = wpis.Value;
+                    Dictionary<string, PrzerobkaModu.Wynik> wyniki;
+                    try { wyniki = PrzerobkaModu.PrzerobWiele(pliki, folder, Stan.FolderGry, Stan.Klucze, Stan.Podwojne); }
+                    catch (Exception e) { Stan.Log("BŁĄD folderu " + folder + ": " + e.Message); continue; }
+                    // Cały folder albo nic: jeśli któregoś DLL nie da się zapisać, zapisane w tym folderze wracają do oryginałów
+                    // (mod w połowie przerobiony nie ładuje klas – np. TrafficManager.dll bez TMPE.API.dll).
+                    var zapisane = new List<string>();
+                    bool blad = false;
+                    foreach (var kv in wyniki)
+                    {
+                        foreach (var b in kv.Value.Bledy) Stan.Log("  ! " + kv.Key + ": " + b);
+                        if (kv.Value.Bajty == null || blad) continue;
+                        try
+                        {
+                            var oryginal = pliki.First(p => p.Key == kv.Key).Value;
+                            File.WriteAllBytes(kv.Key + Kopia, oryginal);
+                            File.WriteAllBytes(kv.Key, kv.Value.Bajty);
+                            zapisane.Add(kv.Key);
+                            nowy[kv.Key] = Skrot(kv.Value.Bajty);
+                            przerobione[kv.Key] = kv.Value.Bajty;
+                            Stan.Log("Mod przerobiony: " + kv.Key + " – " + string.Join(" | ", kv.Value.Raport.ToArray()));
+                        }
+                        catch (Exception e) { Stan.Log("BŁĄD zapisu " + kv.Key + ": " + e.Message); blad = true; }
+                    }
+                    if (blad)
+                    {
+                        foreach (var z in zapisane)
+                        {
+                            try { File.Copy(z + Kopia, z, true); File.Delete(z + Kopia); } catch (Exception e) { Stan.Log("BŁĄD wycofania " + z + ": " + e.Message); }
+                            nowy.Remove(z);
+                            przerobione.Remove(z);
+                        }
+                        Stan.Log("UWAGA: folder " + folder + " zostaje w oryginale (nie wszystkie DLL dało się zapisać) – ten mod może nie działać w pełnym trybie.");
+                    }
+                }
+            }
+            Stan.Log("Przeróbka modów: " + nowy.Count + " DLL w " + (int)(DateTime.Now - start).TotalMilliseconds + " ms");
+            return nowy;
+        }
+    }
+}

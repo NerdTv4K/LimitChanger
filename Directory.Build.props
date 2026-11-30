@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Paths to your Cities: Skylines installation. Override them on the command line, e.g.
+      dotnet build mod -c Release -p:CitiesManaged="D:\Steam\steamapps\common\Cities_Skylines\Cities_Data\Managed"
+    or create a Directory.Build.props.user / edit the defaults below.
+  -->
+  <PropertyGroup>
+    <SteamLibrary Condition="'$(SteamLibrary)' == ''">C:\Program Files (x86)\Steam\steamapps</SteamLibrary>
+    <CitiesManaged Condition="'$(CitiesManaged)' == ''">$(SteamLibrary)\common\Cities_Skylines\Cities_Data\Managed</CitiesManaged>
+    <!-- PatchLoader (Steam Workshop item 2041457644) – provides Mono.Cecil and Patch.API -->
+    <PatchLoaderDir Condition="'$(PatchLoaderDir)' == ''">$(SteamLibrary)\workshop\content\255710\2041457644\PatchLoader</PatchLoaderDir>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Testy offline moda: bez uruchamiania gry, na prawdziwym IL z Assembly-CSharp.dll. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>TestyLimitow</AssemblyName>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <PlatformTarget>x64</PlatformTarget>
+    <GameManaged>$(CitiesManaged)</GameManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="LimityBezGranic"><HintPath>..\mod\bin\Release\LimityBezGranic.dll</HintPath></Reference>
+    <Reference Include="CitiesHarmony.Harmony"><HintPath>$(USERPROFILE)\.nuget\packages\citiesharmony.harmony\2.2.2\lib\net35\CitiesHarmony.Harmony.dll</HintPath></Reference>
+    <Reference Include="Mono.Cecil"><Aliases>cecil</Aliases><HintPath>$(PatchLoaderDir)\Mono.Cecil.dll</HintPath></Reference>
+    <Reference Include="Assembly-CSharp"><HintPath>$(GameManaged)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="ColossalManaged"><HintPath>$(GameManaged)\ColossalManaged.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(GameManaged)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

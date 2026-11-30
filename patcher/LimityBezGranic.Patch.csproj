@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Łatka PatchLoadera (.ipatch): przeróbka numeru postaci w ruchu ushort → uint w grze i w modach. -->
+  <PropertyGroup>
+    <TargetFramework>net35</TargetFramework>
+    <AssemblyName>LimityBezGranic.Patch</AssemblyName>
+    <RootNamespace>LimityBezGranic.Patch</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>0.3.0</Version>
+    <PatchLoader>$(PatchLoaderDir)</PatchLoader>
+    <ModFolder>$(MSBuildProjectDirectory)\..\wydanie</ModFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="Mono.Cecil"><HintPath>$(PatchLoader)\Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Patch.API"><HintPath>$(PatchLoader)\Patch.API.dll</HintPath><Private>false</Private></Reference>
+    <Compile Include="..\narzedzia_analizy\Typy\SerializerId.cs" Link="Wspolne\SerializerId.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\WbudowaneId.cs" Link="Wspolne\WbudowaneId.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\Obiekty.cs" Link="Wspolne\Obiekty.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\AnalizaId.cs" Link="Wspolne\AnalizaId.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\Przerabiacz.cs" Link="Wspolne\Przerabiacz.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\PrzerobkaModu.cs" Link="Wspolne\PrzerobkaModu.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\Postacie.cs" Link="Wspolne\Postacie.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\Refleksja.cs" Link="Wspolne\Refleksja.cs" />
+  </ItemGroup>
+  <!-- PatchLoader szuka plików *.ipatch w folderach modów. -->
+  <Target Name="KopiujDoGry" AfterTargets="Build" Condition="'$(BezKopii)' != 'true'">
+    <MakeDir Directories="$(ModFolder)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(ModFolder)\LimityBezGranic.Patch.ipatch" />
+  </Target>
+</Project>
