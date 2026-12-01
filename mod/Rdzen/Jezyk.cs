@@ -30,16 +30,10 @@ namespace LimityBezGranic
         {
             get
             {
+                // Domyślnie angielski. Języka gry celowo NIE odczytujemy: dotknięcie LocaleManagera przy
+                // starcie (lista modów) potrafiło przestawić graczowi język całej gry na angielski.
                 var w = Wybrany;
-                if (w != "auto") return w;
-                try
-                {
-                    var gra = ColossalFramework.Globalization.LocaleManager.instance.language ?? "en";
-                    gra = gra.Length >= 2 ? gra.Substring(0, 2).ToLowerInvariant() : "en";
-                    if (Array.IndexOf(Kody, gra) > 0) return gra;
-                }
-                catch { }
-                return "en";
+                return w != "auto" ? w : "en";
             }
         }
 
@@ -180,7 +174,7 @@ namespace LimityBezGranic
             ["stan_po_restarcie"] = new[] { "full mode enabled – restart the game", "pełny tryb włączony – uruchom grę ponownie", "Vollmodus aktiviert – Spiel neu starten", "mode complet activé – redémarrez le jeu", "modo completo activado – reinicia el juego", "полный режим включён – перезапустите игру", "modo completo ativado – reinicie o jogo", "完整模式已启用 —— 请重启游戏" },
             ["stan_wylaczony"] = new[] { "basic mode (limits up to 65 536)", "tryb podstawowy (limity do 65 536)", "Basismodus (Limits bis 65 536)", "mode de base (limites jusqu'à 65 536)", "modo básico (límites hasta 65 536)", "базовый режим (лимиты до 65 536)", "modo básico (limites até 65 536)", "基础模式（上限最高 65 536）" },
             ["opcje_jezyk"] = new[] { "Language", "Język", "Sprache", "Langue", "Idioma", "Язык", "Idioma", "语言" },
-            ["opcje_jezyk_auto"] = new[] { "Automatic (game language)", "Automatycznie (język gry)", "Automatisch (Spielsprache)", "Automatique (langue du jeu)", "Automático (idioma del juego)", "Автоматически (язык игры)", "Automático (idioma do jogo)", "自动（游戏语言）" },
+            ["opcje_jezyk_auto"] = new[] { "Default (English)", "Domyślny (angielski)", "Standard (Englisch)", "Par défaut (anglais)", "Predeterminado (inglés)", "По умолчанию (английский)", "Padrão (inglês)", "默认（英语）" },
             ["opcje_okno"] = new[] { "Limits window: Alt+L (in game)", "Okno limitów: Alt+L (w grze)", "Limitfenster: Alt+L (im Spiel)", "Fenêtre des limites : Alt+L (en jeu)", "Ventana de límites: Alt+L (en partida)", "Окно лимитов: Alt+L (в игре)", "Janela de limites: Alt+L (no jogo)", "上限窗口：Alt+L（游戏中）" },
             ["nazwa_odcinki_wezly"] = new[] { "Segments and nodes", "Odcinki i węzły", "Segmente und Knoten", "Segments et nœuds", "Segmentos y nodos", "Сегменты и узлы", "Segmentos e nós", "路段和节点" },
         };
