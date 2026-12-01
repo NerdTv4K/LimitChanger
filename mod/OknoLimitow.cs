@@ -15,11 +15,17 @@ namespace LimityBezGranic
         private const float WysokoscSekcji = 30f;
         private const float Margines = 16f;
 
-        private static readonly Color32 Zielony = new Color32(118, 196, 82, 255);
-        private static readonly Color32 Zolty = new Color32(240, 190, 60, 255);
-        private static readonly Color32 Czerwony = new Color32(226, 72, 58, 255);
-        private static readonly Color32 KolorSekcji = new Color32(160, 205, 255, 255);
-        private static readonly Color32 KolorOpisu = new Color32(206, 216, 228, 255);
+        // Wspólny styl okien modów NerdTV – zielony „miejski”.
+        private static readonly Color32 Zielony = new Color32(151, 196, 89, 255);    // #97c459 pasek
+        private static readonly Color32 Zolty = new Color32(239, 159, 39, 255);      // #ef9f27 ostrzeżenie
+        private static readonly Color32 Czerwony = new Color32(226, 75, 74, 255);    // #e24b4a krytyczne
+        private static readonly Color32 KolorSekcji = new Color32(192, 221, 151, 255); // #c0dd97
+        private static readonly Color32 KolorOpisu = new Color32(234, 243, 222, 255);  // #eaf3de
+        private static readonly Color32 TloOkna = new Color32(31, 42, 34, 255);       // #1f2a22
+        private static readonly Color32 TloNaglowka = new Color32(59, 109, 17, 255);  // #3b6d11
+        private static readonly Color32 TloStopki = new Color32(24, 33, 26, 255);     // #18211a
+        private static readonly Color32 TekstZnaczka = new Color32(39, 80, 10, 255);  // #27500a
+        private const float WysokoscStopki = 24f;
 
         private static OknoLimitow okno;
         private static Vector3? zapamietanaPozycja;
@@ -59,15 +65,36 @@ namespace LimityBezGranic
         {
             base.Start();
             name = "LimityBezGranic_Okno";
-            backgroundSprite = "MenuPanel2";
+            backgroundSprite = "GenericPanelWhite";
+            color = TloOkna;
             width = Szerokosc;
             canFocus = true;
             isInteractive = true;
 
+            var naglowek = AddUIComponent<UIPanel>();
+            naglowek.backgroundSprite = "GenericPanelWhite";
+            naglowek.color = TloNaglowka;
+            naglowek.size = new Vector2(Szerokosc, WysokoscNaglowka);
+            naglowek.relativePosition = Vector3.zero;
+
             var tytul = AddUIComponent<UILabel>();
             tytul.text = Jezyk.T("okno_tytul");
             tytul.textScale = 1.15f;
+            tytul.textColor = KolorOpisu;
             tytul.relativePosition = new Vector3(Margines, 13f);
+
+            var znaczek = AddUIComponent<UILabel>();
+            znaczek.text = "NerdTV";
+            znaczek.textScale = .75f;
+            znaczek.textColor = TekstZnaczka;
+            znaczek.backgroundSprite = "GenericPanelWhite";
+            znaczek.color = KolorOpisu;
+            znaczek.autoSize = false;
+            znaczek.size = new Vector2(62f, 20f);
+            znaczek.textAlignment = UIHorizontalAlignment.Center;
+            znaczek.verticalAlignment = UIVerticalAlignment.Middle;
+            znaczek.padding = new RectOffset(0, 0, 3, 0);
+            znaczek.relativePosition = new Vector3(Szerokosc - 112f, 14f);
 
             var uchwyt = AddUIComponent<UIDragHandle>();
             uchwyt.target = this;
@@ -123,7 +150,18 @@ namespace LimityBezGranic
                 y += opis.height + 6f;
             }
 
-            height = y + 12f;
+            y += 8f;
+            var stopka = AddUIComponent<UIPanel>();
+            stopka.backgroundSprite = "GenericPanelWhite";
+            stopka.color = TloStopki;
+            stopka.size = new Vector2(Szerokosc, WysokoscStopki);
+            stopka.relativePosition = new Vector3(0f, y);
+            var wersja = stopka.AddUIComponent<UILabel>();
+            wersja.text = "Limit Changer v" + typeof(OknoLimitow).Assembly.GetName().Version.ToString(3) + " · Alt+L · NerdTV";
+            wersja.textScale = .7f;
+            wersja.textColor = KolorSekcji;
+            wersja.relativePosition = new Vector3(Margines, 6f);
+            height = y + WysokoscStopki;
             var widok = GetUIView();
             relativePosition = zapamietanaPozycja ?? new Vector3(Mathf.Round((widok.fixedWidth - width) * .5f), 110f);
             Odswiez();
