@@ -218,8 +218,32 @@ public static class PrzerobkaModu
     // ogranicznik listy pasów w węźle (nie liczba węzłów).
     private static readonly HashSet<string> BezWezlowTmpe = new HashSet<string> { "ExtVehicleManager", "VehicleRestrictionsManager", "CustomPathFind" };
 
+    // Improved Public Transport 2: własne tablice na pojazdy (16384 w OnLevelLoaded → Init) i węzły (32768), plus
+    // ograniczniki pętli po węzłach (32768) i pasach (262144). Te same liczby z And to flagi – zostają.
+    private static int StaleIpt2(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.OpCode.Code != Mono.Cecil.Cil.Code.Ldc_I4) continue;
+                    var nast = i.Next?.OpCode.Code;
+                    bool rozmiarLubPetla = nast == Mono.Cecil.Cil.Code.Newarr || nast == Mono.Cecil.Cil.Code.Blt || nast == Mono.Cecil.Cil.Code.Blt_S
+                        || nast == Mono.Cecil.Cil.Code.Ble || nast == Mono.Cecil.Cil.Code.Ble_S || nast == Mono.Cecil.Cil.Code.Bge || nast == Mono.Cecil.Cil.Code.Bge_S
+                        || nast == Mono.Cecil.Cil.Code.Bgt || nast == Mono.Cecil.Cil.Code.Bgt_S;
+                    int v = (int)i.Operand;
+                    if (v == 16384 && m.Name == "OnLevelLoaded" && nast != Mono.Cecil.Cil.Code.And) { i.Operand = LimitObiektow; ile++; }
+                    else if (v == 32768 && rozmiarLubPetla) { i.Operand = LimitObiektow; ile++; }
+                    else if (v == 262144 && rozmiarLubPetla) { i.Operand = LimitPasow; ile++; }
+                }
+        if (ile > 0) raport.Add("IPT2: poszerzone stałe rozmiarów: " + ile);
+        return ile;
+    }
+
     public static int StaleZnanychModow(ModuleDefinition mod, List<string> raport)
     {
+        if (mod.Assembly?.Name.Name == "ImprovedPublicTransport2") return StaleIpt2(mod, raport);
         if (mod.Assembly?.Name.Name != "TrafficManager") return 0;
         int ile = 0;
         var licz = new Dictionary<int, int>();
