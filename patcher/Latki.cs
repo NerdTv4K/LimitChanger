@@ -266,6 +266,8 @@ namespace LimityBezGranic.Patch
                     {
                         var n = Path.GetFileName(d);
                         if (n.StartsWith("0Harmony") || n.StartsWith("CitiesHarmony") || n.StartsWith("Mono.") || n.StartsWith("System.")) continue;
+                        // Nasz własny DLL nie jest przerabiany – jego aktualizacja nie może kasować pamięci przeróbek.
+                        if (n.Equals("LimityBezGranic.dll", StringComparison.OrdinalIgnoreCase)) continue;
                         var bajty = File.ReadAllBytes(d);
                         var kopia = d + Kopia;
                         if (spis.TryGetValue(d, out var s) && File.Exists(kopia) && Skrot(bajty) == s) bajty = File.ReadAllBytes(kopia);

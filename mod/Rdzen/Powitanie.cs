@@ -31,9 +31,10 @@ namespace LimityBezGranic
             obiekt = null;
         }
 
-        private static void Zamknij(UIPanel okno)
+        private static void Zamknij(UIPanel okno, bool zapamietaj = true)
         {
-            try { File.WriteAllText(Plik, "tak"); } catch { }
+            if (zapamietaj) try { File.WriteAllText(Plik, "tak"); } catch { }
+            try { if (okno != null && UIView.GetModalComponent() == okno) UIView.PopModal(); } catch { }
             if (okno != null) UnityEngine.Object.Destroy(okno.gameObject);
             Usun();
         }
@@ -133,7 +134,7 @@ namespace LimityBezGranic
             // „Przypomnij później” – zamyka tylko na teraz; „Nie pokazuj więcej” – zapisuje znacznik.
             var pozniej = Guzik(stopka, Jezyk.T("powitanie_pozniej"), new Color32(51, 64, 47, 255), new Color32(73, 92, 67, 255));
             pozniej.relativePosition = new Vector3(Mathf.Round((W - pozniej.width) * .5f), 12f);
-            pozniej.eventClick += (c, e) => { UnityEngine.Object.Destroy(okno.gameObject); Usun(); };
+            pozniej.eventClick += (c, e) => Zamknij(okno, false);
 
             var ok = Guzik(stopka, Jezyk.T("powitanie_nie_pokazuj"), Przycisk, PrzyciskNad);
             ok.relativePosition = new Vector3(W - ok.width - M, 12f);
@@ -142,6 +143,9 @@ namespace LimityBezGranic
             okno.height = y + 54f;
             okno.relativePosition = new Vector3(Mathf.Round((widok.fixedWidth - W) * .5f), Mathf.Round((widok.fixedHeight - okno.height) * .5f));
             okno.BringToFront();
+            // Okno modalne: kliknięcia trafiają od razu do niego, nie do menu ani innych okien pod spodem.
+            UIView.PushModal(okno);
+            okno.Focus();
         }
 
         private static UIButton Guzik(UIComponent rodzic, string tekst, Color32 kolor, Color32 nad)
