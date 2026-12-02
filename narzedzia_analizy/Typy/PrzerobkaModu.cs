@@ -71,6 +71,7 @@ public static class PrzerobkaModu
         HashSet<string> kluczeGry, HashSet<string> podwojneGry)
     {
         var wyniki = new Dictionary<string, Wynik>();
+        FolderGry = folderGry;
         var resolver = new Resolver();
         resolver.AddSearchDirectory(folderGry);
         if (folderModa != null) resolver.AddSearchDirectory(folderModa);
@@ -241,9 +242,49 @@ public static class PrzerobkaModu
         return ile;
     }
 
+    // Intersection Marking Tool 1.15: transpiler LoadCustomContent ma na sztywno numery zmiennych z gry 1.21.1
+    // (GameObject 47, NetInfo 54, bool 55). W 1.21.2 przesunęły się – podstawiamy numery wyliczone z bieżącej gry
+    // (ostatni GameObject przed NetInfo, NetInfo, pierwszy bool po NetInfo). Gdy gra ma stare numery – nic nie zmieniamy.
+    internal static string FolderGry;
+    private static int StaleImt(ModuleDefinition mod, List<string> raport)
+    {
+        if (FolderGry == null) return 0;
+        int go, ni, fl;
+        try
+        {
+            using (var gra = ModuleDefinition.ReadModule(Path.Combine(FolderGry, "Assembly-CSharp.dll")))
+            {
+                var it = gra.Types.First(t => t.Name == "LoadingManager").NestedTypes.First(t => t.Name.StartsWith("<LoadCustomContent>"));
+                var zm = it.Methods.First(m => m.Name == "MoveNext").Body.Variables;
+                var net = zm.First(v => v.VariableType.FullName == "NetInfo");
+                go = zm.Last(v => v.VariableType.FullName == "UnityEngine.GameObject" && v.Index < net.Index).Index;
+                ni = net.Index;
+                fl = zm.First(v => v.VariableType.FullName == "System.Boolean" && v.Index > net.Index).Index;
+            }
+        }
+        catch { return 0; }
+        if (go == 47 && ni == 54 && fl == 55) return 0;
+        var mapa = new Dictionary<int, int> { { 47, go }, { 54, ni }, { 55, fl } };
+        int ile = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody && x.Name.Contains("LoadCustomContentTranspiler")))
+                foreach (var i in m.Body.Instructions)
+                {
+                    int v;
+                    if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4_S) v = (sbyte)i.Operand;
+                    else if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4) v = (int)i.Operand;
+                    else continue;
+                    if (!mapa.TryGetValue(v, out int nowy)) continue;
+                    i.OpCode = Mono.Cecil.Cil.OpCodes.Ldc_I4; i.Operand = nowy; ile++;
+                }
+        if (ile > 0) raport.Add("IMT: numery zmiennych LoadCustomContent 47/54/55 → " + go + "/" + ni + "/" + fl + " (" + ile + ")");
+        return ile;
+    }
+
     public static int StaleZnanychModow(ModuleDefinition mod, List<string> raport)
     {
         if (mod.Assembly?.Name.Name == "ImprovedPublicTransport2") return StaleIpt2(mod, raport);
+        if (mod.Assembly?.Name.Name == "IntersectionMarkingTool") return StaleImt(mod, raport);
         if (mod.Assembly?.Name.Name != "TrafficManager") return 0;
         int ile = 0;
         var licz = new Dictionary<int, int>();

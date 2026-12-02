@@ -10,8 +10,8 @@ namespace LimityBezGranic
     internal static class Jezyk
     {
         // Kody języków w kolejności listy w opcjach (0 = automatycznie).
-        internal static readonly string[] Kody = { "auto", "en", "pl", "de", "fr", "es", "ru", "pt", "zh" };
-        internal static readonly string[] Nazwy = { "Auto", "English", "Polski", "Deutsch", "Français", "Español", "Русский", "Português (BR)", "简体中文" };
+        internal static readonly string[] Kody = { "auto", "en", "pl", "de", "fr", "es", "ru", "pt", "zh", "ko" };
+        internal static readonly string[] Nazwy = { "Auto", "English", "Polski", "Deutsch", "Français", "Español", "Русский", "Português (BR)", "简体中文", "한국어" };
 
         private static string Plik => Path.Combine(DataLocation.localApplicationData, "LimityBezGranic_jezyk.txt");
 
@@ -30,10 +30,19 @@ namespace LimityBezGranic
         {
             get
             {
-                // Domyślnie angielski. Języka gry celowo NIE odczytujemy: dotknięcie LocaleManagera przy
-                // starcie (lista modów) potrafiło przestawić graczowi język całej gry na angielski.
+                // Domyślnie język gry – ale tylko gdy gra SAMA już utworzyła LocaleManager (menu, rozgrywka).
+                // Nigdy nie tworzymy go sami: wczesne LocaleManager.instance (lista modów przy starcie) przestawiało
+                // graczowi język całej gry na angielski. Przed wczytaniem języka gry – angielski.
                 var w = Wybrany;
-                return w != "auto" ? w : "en";
+                if (w != "auto") return w;
+                try
+                {
+                    if (!ColossalFramework.Globalization.LocaleManager.exists) return "en";
+                    var gra = ColossalFramework.Globalization.LocaleManager.instance.language ?? "en";
+                    gra = gra.Length >= 2 ? gra.Substring(0, 2).ToLowerInvariant() : "en";
+                    return Array.IndexOf(Kody, gra) > 0 ? gra : "en";
+                }
+                catch { return "en"; }
             }
         }
 
@@ -103,6 +112,38 @@ namespace LimityBezGranic
                 "Деревья: без изменений – лимитом деревьев управляет включённый мод {0}.",
                 "Árvores: inalterado – o limite de árvores é controlado pelo mod ativo {0}.",
                 "树木：未改变 —— 树木上限由已启用的模组 {0} 管理。" },
+            // Okno powitalne i ta sama informacja w opcjach moda (kolejność: en, pl, de, fr, es, ru, pt, zh, ko).
+            ["powitanie_tytul"] = new[] { "Limit Changer – important info", "Limit Changer – ważna informacja", "Limit Changer – wichtige Info",
+                "Limit Changer – information importante", "Limit Changer – información importante", "Limit Changer – важная информация",
+                "Limit Changer – informação importante", "Limit Changer – 重要信息", "Limit Changer – 중요 안내" },
+            ["powitanie_1"] = new[] {
+                "Full mode raises the limits by changing object IDs in the game from 16-bit to 32-bit. Limit Changer automatically adapts your other mods that use these IDs when the game starts. Your mod files are never changed permanently – the originals come back when full mode is turned off.",
+                "Pełny tryb podnosi limity, zmieniając numery obiektów w grze z 16-bitowych na 32-bitowe. Inne mody, które z nich korzystają, Limit Changer dostosowuje automatycznie przy starcie gry. Twoje pliki modów nie są zmieniane na stałe – oryginały wracają po wyłączeniu pełnego trybu.",
+                "Der volle Modus erhöht die Limits, indem er Objekt-IDs im Spiel von 16 auf 32 Bit umstellt. Limit Changer passt deine anderen Mods, die diese IDs nutzen, beim Spielstart automatisch an. Deine Mod-Dateien werden nie dauerhaft verändert – die Originale kehren zurück, wenn der volle Modus ausgeschaltet wird.",
+                "Le mode complet augmente les limites en passant les identifiants d'objets du jeu de 16 à 32 bits. Limit Changer adapte automatiquement au démarrage tes autres mods qui utilisent ces identifiants. Tes fichiers de mods ne sont jamais modifiés définitivement – les originaux reviennent quand le mode complet est désactivé.",
+                "El modo completo aumenta los límites cambiando los ID de objetos del juego de 16 a 32 bits. Limit Changer adapta automáticamente al iniciar el juego tus otros mods que usan estos ID. Tus archivos de mods nunca se cambian de forma permanente: los originales vuelven al desactivar el modo completo.",
+                "Полный режим поднимает лимиты, переводя номера объектов в игре с 16 на 32 бита. Limit Changer автоматически адаптирует другие моды, использующие эти номера, при запуске игры. Файлы модов не меняются навсегда – оригиналы возвращаются, когда полный режим выключен.",
+                "O modo completo aumenta os limites mudando os IDs de objetos do jogo de 16 para 32 bits. O Limit Changer adapta automaticamente, ao iniciar o jogo, seus outros mods que usam esses IDs. Seus arquivos de mods nunca são alterados permanentemente – os originais voltam quando o modo completo é desligado.",
+                "完整模式通过把游戏中的对象编号从 16 位改为 32 位来提高上限。Limit Changer 会在游戏启动时自动适配使用这些编号的其他模组。你的模组文件不会被永久修改——关闭完整模式后会恢复原文件。",
+                "전체 모드는 게임의 오브젝트 번호를 16비트에서 32비트로 바꿔 한도를 높입니다. Limit Changer는 게임 시작 시 이 번호를 쓰는 다른 모드를 자동으로 맞춥니다. 모드 파일은 영구적으로 바뀌지 않으며, 전체 모드를 끄면 원본이 복원됩니다." },
+            ["powitanie_2"] = new[] {
+                "Some older mods can't be adapted automatically. If a mod doesn't work with full mode, tell us on Discord – we fix Limit Changer so it works with other mods, not the other way around.",
+                "Niektórych starszych modów nie da się dostosować automatycznie. Jeśli jakiś mod nie działa z pełnym trybem, napisz do nas na Discordzie – to my dostosowujemy Limit Changer do innych modów, a nie odwrotnie.",
+                "Einige ältere Mods lassen sich nicht automatisch anpassen. Wenn ein Mod im vollen Modus nicht funktioniert, sag uns auf Discord Bescheid – wir passen Limit Changer an andere Mods an, nicht umgekehrt.",
+                "Certains anciens mods ne peuvent pas être adaptés automatiquement. Si un mod ne marche pas avec le mode complet, dis-le-nous sur Discord – c'est Limit Changer que nous adaptons aux autres mods, pas l'inverse.",
+                "Algunos mods antiguos no se pueden adaptar automáticamente. Si un mod no funciona con el modo completo, avísanos en Discord: adaptamos Limit Changer a los demás mods, no al revés.",
+                "Некоторые старые моды нельзя адаптировать автоматически. Если мод не работает с полным режимом, напишите нам в Discord – мы подстраиваем Limit Changer под другие моды, а не наоборот.",
+                "Alguns mods antigos não podem ser adaptados automaticamente. Se um mod não funcionar com o modo completo, avise-nos no Discord – nós ajustamos o Limit Changer aos outros mods, e não o contrário.",
+                "部分旧模组无法自动适配。如果某个模组在完整模式下无法运行，请在 Discord 告诉我们——我们会调整 Limit Changer 去适配其他模组，而不是反过来。",
+                "일부 오래된 모드는 자동으로 맞출 수 없습니다. 어떤 모드가 전체 모드에서 작동하지 않으면 Discord로 알려 주세요. 다른 모드를 바꾸지 않고 Limit Changer를 맞춥니다." },
+            ["powitanie_3"] = new[] { "Open the limits window in game with Alt+L.", "Okno limitów otworzysz w grze klawiszami Alt+L.",
+                "Das Limit-Fenster öffnest du im Spiel mit Alt+L.", "Ouvre la fenêtre des limites en jeu avec Alt+L.", "Abre la ventana de límites en el juego con Alt+L.",
+                "Окно лимитов открывается в игре клавишами Alt+L.", "Abra a janela de limites no jogo com Alt+L.", "游戏中按 Alt+L 打开上限窗口。", "게임에서 Alt+L로 한도 창을 엽니다." },
+            ["powitanie_discord"] = new[] { "Discord" },
+            ["powitanie_nie_pokazuj"] = new[] { "Don't show again", "Nie pokazuj więcej", "Nicht mehr zeigen", "Ne plus afficher", "No volver a mostrar",
+                "Больше не показывать", "Não mostrar novamente", "不再显示", "다시 보지 않기" },
+            ["powitanie_pozniej"] = new[] { "Remind me later", "Przypomnij później", "Später erinnern", "Me le rappeler plus tard", "Recordármelo más tarde",
+                "Напомнить позже", "Lembrar depois", "稍后提醒", "나중에 알림" },
             ["uwaga_drzewa_stoi"] = new[] {
                 "Warning: {0} handles the tree limit but has NOT raised it – it is still {1}. Disable {0} and restart the game – Limit Changer will then raise the tree limit to 2 097 152.",
                 "Uwaga: {0} obsługuje limit drzew, ale go NIE podniósł – nadal wynosi {1}. Wyłącz {0} i uruchom grę ponownie – wtedy Limit Changer podniesie limit drzew do 2 097 152.",
@@ -174,7 +215,7 @@ namespace LimityBezGranic
             ["stan_po_restarcie"] = new[] { "full mode enabled – restart the game", "pełny tryb włączony – uruchom grę ponownie", "Vollmodus aktiviert – Spiel neu starten", "mode complet activé – redémarrez le jeu", "modo completo activado – reinicia el juego", "полный режим включён – перезапустите игру", "modo completo ativado – reinicie o jogo", "完整模式已启用 —— 请重启游戏" },
             ["stan_wylaczony"] = new[] { "basic mode (limits up to 65 536)", "tryb podstawowy (limity do 65 536)", "Basismodus (Limits bis 65 536)", "mode de base (limites jusqu'à 65 536)", "modo básico (límites hasta 65 536)", "базовый режим (лимиты до 65 536)", "modo básico (limites até 65 536)", "基础模式（上限最高 65 536）" },
             ["opcje_jezyk"] = new[] { "Language", "Język", "Sprache", "Langue", "Idioma", "Язык", "Idioma", "语言" },
-            ["opcje_jezyk_auto"] = new[] { "Default (English)", "Domyślny (angielski)", "Standard (Englisch)", "Par défaut (anglais)", "Predeterminado (inglés)", "По умолчанию (английский)", "Padrão (inglês)", "默认（英语）" },
+            ["opcje_jezyk_auto"] = new[] { "Automatic (game language)", "Automatycznie (język gry)", "Automatisch (Spielsprache)", "Automatique (langue du jeu)", "Automático (idioma del juego)", "Автоматически (язык игры)", "Automático (idioma do jogo)", "自动（游戏语言）", "자동 (게임 언어)" },
             ["opcje_okno"] = new[] { "Limits window: Alt+L (in game)", "Okno limitów: Alt+L (w grze)", "Limitfenster: Alt+L (im Spiel)", "Fenêtre des limites : Alt+L (en jeu)", "Ventana de límites: Alt+L (en partida)", "Окно лимитов: Alt+L (в игре)", "Janela de limites: Alt+L (no jogo)", "上限窗口：Alt+L（游戏中）" },
             ["nazwa_odcinki_wezly"] = new[] { "Segments and nodes", "Odcinki i węzły", "Segmente und Knoten", "Segments et nœuds", "Segmentos y nodos", "Сегменты и узлы", "Segmentos e nós", "路段和节点" },
         };

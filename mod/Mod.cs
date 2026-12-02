@@ -15,6 +15,7 @@ namespace LimityBezGranic
         public void OnEnabled()
         {
             Debug.Log("[Limity Bez Granic] Włączono moda. Pełny tryb: " + (Gra.Przerobiona ? "aktywny" : Zgoda.Udzielona ? "włączony, aktywny po ponownym uruchomieniu" : "wyłączony"));
+            Powitanie.PokazWMenu();
             Zgoda.PytajWMenu();
             HarmonyHelper.DoOnHarmonyReady(Latki.Zastosuj);
         }
@@ -31,6 +32,26 @@ namespace LimityBezGranic
                 OknoLimitow.Zamknij(); // okno zbuduje się na nowo w nowym języku
             });
             ogolne.AddGroup(Jezyk.T("opcje_okno"));
+            // Ta sama informacja co w oknie powitalnym – zawsze widoczna w opcjach moda.
+            try
+            {
+                var info = helper.AddGroup(Jezyk.T("powitanie_tytul")) as UIHelper;
+                var panel = info?.self as ColossalFramework.UI.UIPanel;
+                if (panel != null)
+                    foreach (var klucz in new[] { "powitanie_1", "powitanie_2", "powitanie_3" })
+                    {
+                        var l = panel.AddUIComponent<ColossalFramework.UI.UILabel>();
+                        l.autoSize = false;
+                        l.wordWrap = true;
+                        l.autoHeight = true;
+                        l.width = 680f;
+                        l.textScale = .85f;
+                        l.textColor = klucz == "powitanie_3" ? new Color32(192, 221, 151, 255) : new Color32(234, 243, 222, 255);
+                        l.text = Jezyk.T(klucz);
+                    }
+                info?.AddButton("Discord – https://discord.gg/hbre7TtP", () => Application.OpenURL("https://discord.gg/hbre7TtP"));
+            }
+            catch { }
             var grupa = helper.AddGroup(Jezyk.T("opcje_grupa"));
             string stan = Gra.Przerobiona ? Jezyk.T("stan_aktywny") : Zgoda.Udzielona ? Jezyk.T("stan_po_restarcie") : Jezyk.T("stan_wylaczony");
             grupa.AddCheckbox(Jezyk.T("opcje_pelny"), Zgoda.Udzielona, v => Zgoda.Udzielona = v);
@@ -40,6 +61,7 @@ namespace LimityBezGranic
         public void OnDisabled()
         {
             Zgoda.Usun();
+            Powitanie.Usun();
             // Wyłączenie/odinstalowanie moda: oryginalne DLL innych modów wracają od razu (łatka i tak przerobi je przy
             // następnym starcie, jeśli mod jest włączony i pełny tryb zostaje).
             try { Zgoda.PrzywrocOryginaly(); } catch { }

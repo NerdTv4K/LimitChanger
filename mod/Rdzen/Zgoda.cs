@@ -104,7 +104,8 @@ namespace LimityBezGranic
             private void Update()
             {
                 czas += Time.unscaledDeltaTime;
-                if (czas < 2f || UIView.library == null || UIView.GetAView() == null) return;
+                // Najpierw okno powitalne – pytanie o pełny tryb dopiero po jego zamknięciu.
+                if (czas < 2f || Powitanie.Otwarte || UIView.library == null || UIView.GetAView() == null) return;
                 enabled = false;
                 try
                 {

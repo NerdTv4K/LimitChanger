@@ -68,9 +68,11 @@ public static class Refleksja
                     int k = Stala(c.Previous);
                     if (k >= 0) { ostatniIndeks = k; elementy[k] = c; }
                 }
-                else if ((c.OpCode.Code == Code.Call || c.OpCode.Code == Code.Callvirt) && c.Operand is MethodReference wyw &&
-                         (wyw.Name == "GetMethod" || wyw.Name == "Method" || wyw.Name == "DeclaredMethod") &&
-                         wyw.Parameters.Any(p => p.ParameterType.FullName == "System.Type[]"))
+                // Każde wywołanie, które dostaje zbudowaną tablicę typów: GetMethod/AccessTools.Method, ale też własne
+                // pomocnicze funkcje modów (np. IMT: AddPostfix(typ łatki, nazwa, typeof(NetManager), "CreateSegment", Type[])).
+                // Bezpieczne, bo niżej i tak zmieniamy tylko parametry, które wskazana metoda gry ma poszerzone.
+                else if ((c.OpCode.Code == Code.Call || c.OpCode.Code == Code.Callvirt || c.OpCode.Code == Code.Newobj) && c.Operand is MethodReference wyw &&
+                         wyw.Parameters.Any(p => p.ParameterType.FullName == "System.Type[]") && dlugosc >= 0)
                 {
                     if (dlugosc <= 0) break;
                     var cel = Znajdz(typ, nazwa, dlugosc);
