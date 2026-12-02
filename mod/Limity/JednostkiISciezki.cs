@@ -114,7 +114,8 @@ namespace LimityBezGranic
     // Jednostki mieszkańców 524 288 → 4 194 304. Zapisy z More CitizenUnits (x2) czytane poprawnie.
     internal sealed class LimitJednostek : LimitDuzy
     {
-        internal LimitJednostek() { Nazwa = "Jednostki"; Vanilla = 524288u; Maks = 4194304u; StaryKlucz = "User/More CitizenUnits x2"; StaryRozmiar = 1048576u; StaryMod = "More CitizenUnits"; }
+        // Limitem zarządzamy zawsze my (także przy włączonym More CitizenUnits – patrz ZgodnoscMore).
+        internal LimitJednostek() { Nazwa = "Jednostki"; Vanilla = 524288u; Maks = 4194304u; StaryKlucz = "User/More CitizenUnits x2"; StaryRozmiar = 1048576u; }
         private static CitizenManager M => Singleton<CitizenManager>.instance;
         protected override uint Rozmiar => M.m_units.m_size;
         protected override void UstawRozmiar(uint r) => M.m_units = new Array32<CitizenUnit>(r);
@@ -132,7 +133,7 @@ namespace LimityBezGranic
     // Ścieżki (wyznaczanie tras) 262 144 → 1 048 576. Zapisy z More PathUnits (x2) czytane poprawnie.
     internal sealed class LimitSciezek : LimitDuzy
     {
-        internal LimitSciezek() { Nazwa = "Sciezki"; Vanilla = 262144u; Maks = 1048576u; StaryKlucz = "User/More PathUnits x2"; StaryRozmiar = 524288u; StaryMod = "More PathUnits"; }
+        internal LimitSciezek() { Nazwa = "Sciezki"; Vanilla = 262144u; Maks = 1048576u; StaryKlucz = "User/More PathUnits x2"; StaryRozmiar = 524288u; }
         private static PathManager M => Singleton<PathManager>.instance;
         protected override uint Rozmiar => M.m_pathUnits.m_size;
         protected override void UstawRozmiar(uint r) => M.m_pathUnits = new Array32<PathUnit>(r);
@@ -191,6 +192,69 @@ namespace LimityBezGranic
         }
     }
 
+    // More CitizenUnits / More PathUnits: ich transpiler w XxxManager.Data.Deserialize wstawia na sztywno liczbę wpisów
+    // do odczytu (524 288 / 1 048 576 albo 262 144 / 524 288), a ich postfix czyści wpisy powyżej rozmiaru vanilla.
+    // Przy naszych tablicach (4 194 304 / 1 048 576) odczyt rozjeżdżał się z zapisem („tag mismatch”) i symulacja padała.
+    // Nie wyłączamy tamtych modów – podpinamy się tak, by czytały tyle, ile ma tablica ustawiona przez nas wg znacznika
+    // zapisu, i pomijamy ich prefiks/postfiks odczytu (rozmiar i czyszczenie należą do nas).
+    internal static class ZgodnoscMore
+    {
+        internal static void Zastosuj()
+        {
+            Podepnij("MoreCitizenUnits.CitizenDeserialize", typeof(CitizenManager.Data), "More CitizenUnits");
+            Podepnij("MorePathUnits.PathDeserialize", typeof(PathManager.Data), "More PathUnits");
+        }
+
+        private static void Podepnij(string typ, Type dane, string nazwa)
+        {
+            Type t = null;
+            foreach (var z in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                try { t = z.GetType(typ, false); } catch { }
+                if (t != null) break;
+            }
+            if (t == null) return;
+            try
+            {
+                // Nasz transpiler (na końcu kolejki) podmienia wstawione przez tamten mod wywołanie rozmiaru na nasze.
+                Latki.Harmony.Patch(AccessTools.Method(dane, "Deserialize"),
+                    transpiler: new HarmonyMethod(typeof(ZgodnoscMore), nameof(Transpiler)) { priority = Priority.Last });
+                foreach (var m in new[] { "Prefix", "Postfix" })
+                {
+                    var met = AccessTools.Method(t, m);
+                    if (met != null) Latki.Harmony.Patch(met, prefix: new HarmonyMethod(typeof(ZgodnoscMore), nameof(Pomin)));
+                }
+                Log.Info(nazwa + ": odczyt zapisu przejmuje Limit Changer (rozmiar wg znacznika zapisu).");
+            }
+            catch (Exception e)
+            {
+                Log.Blad(nazwa + ": nie udało się dostosować odczytu: " + e.Message);
+            }
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instrukcje)
+        {
+            var jednostki = AccessTools.Method(typeof(ZgodnoscMore), nameof(RozmiarJednostek));
+            var sciezki = AccessTools.Method(typeof(ZgodnoscMore), nameof(RozmiarSciezek));
+            foreach (var i in instrukcje)
+            {
+                if ((i.opcode == System.Reflection.Emit.OpCodes.Call || i.opcode == System.Reflection.Emit.OpCodes.Callvirt) && i.operand is System.Reflection.MethodInfo m)
+                {
+                    string t = m.DeclaringType?.FullName;
+                    if (t == "MoreCitizenUnits.CitizenDeserialize" && m.Name == "get_DeserialiseSize") { i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = jednostki; }
+                    else if (t == "MorePathUnits.PathDeserialize" && m.Name == "get_DeserializeSize") { i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = sciezki; }
+                }
+                yield return i;
+            }
+        }
+
+        private static bool Pomin() => false;
+
+        public static uint RozmiarJednostek() => (uint)Singleton<CitizenManager>.instance.m_units.m_buffer.Length;
+
+        public static int RozmiarSciezek() => Singleton<PathManager>.instance.m_pathUnits.m_buffer.Length;
+    }
+
     // Rejestr dużych limitów i wspólne łatki wczytywania/zapisu.
     internal static class DuzeLimity
     {
@@ -225,6 +289,7 @@ namespace LimityBezGranic
             Latki.Zaloz(typeof(PathManager.Data), "Deserialize", typeof(DuzeLimity), nameof(PrzedSciezkami), nameof(PoSciezkach));
             Latki.Zaloz(typeof(NetManager.Data), "Deserialize", typeof(DuzeLimity), nameof(PrzedSiecia), nameof(PoSieci));
             Latki.Zaloz(typeof(LoadingManager), "LoadLevelComplete", typeof(DuzeLimity), nameof(UstawZnaczniki), null);
+            ZgodnoscMore.Zastosuj();
         }
 
         internal static void PowiekszWszystko()

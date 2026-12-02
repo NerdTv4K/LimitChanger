@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net35</TargetFramework>
@@ -8,7 +8,7 @@
     <Nullable>disable</Nullable>
     <Deterministic>true</Deterministic>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.0.6</Version>
+    <Version>1.0.7</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GameManaged>$(CitiesManaged)</GameManaged>
     <ModFolder>$(MSBuildProjectDirectory)\..\wydanie</ModFolder>
@@ -26,7 +26,7 @@
     <Reference Include="UnityEngine"><HintPath>$(GameManaged)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
-  <!-- Gotowy mod trafia prosto do folderu modów gry. -->
+  <!-- Gotowy mod trafia prosto do folderu modĂłw gry. -->
   <Target Name="KopiujDoGry" AfterTargets="Build">
     <MakeDir Directories="$(ModFolder)" />
     <Copy SourceFiles="$(TargetPath);$(TargetDir)CitiesHarmony.API.dll;$(MSBuildProjectDirectory)\PreviewImage.png" DestinationFolder="$(ModFolder)" />
