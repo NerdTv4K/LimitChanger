@@ -27,6 +27,13 @@ public sealed class AnalizaId
         TypyElementow = new HashSet<string>(typyElementow);
     }
 
+    // Odtworzenie z pamięci (PamiecAnalizy): wszystkie podane miejsca należą do klasy numerów (korzeń).
+    internal void OdtworzId(IEnumerable<string> slotyId)
+    {
+        rodzic[Korzen] = Korzen;
+        foreach (var s in slotyId) rodzic[s] = Korzen;
+    }
+
     // ---------- union-find ----------
     public string Znajdz(string s)
     {

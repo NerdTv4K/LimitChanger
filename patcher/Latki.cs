@@ -59,7 +59,26 @@ namespace LimityBezGranic.Patch
                 resolver.AddSearchDirectory(gamePaths.ManagedFolderPath);
                 var icities = AssemblyDefinition.ReadAssembly(Path.Combine(gamePaths.ManagedFolderPath, "ICities.dll"),
                     new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate });
-                var a = Obiekty.AnalizujGre(mod, icities.MainModule);
+                // Pamięć analizy: tylko dla DOKŁADNIE tego samego kodu (odcisk po łatkach innych modów + wersja łatki).
+                // Przy najmniejszej różnicy albo błędzie odczytu – pełna analiza jak dawniej.
+                AnalizaId a = null;
+                string plikPamieci = null, odcisk = null;
+                try
+                {
+                    var folderPamieci = Path.Combine(gamePaths.AppDataPath, "LimityBezGranic_pamiec_gry");
+                    Directory.CreateDirectory(folderPamieci);
+                    plikPamieci = Path.Combine(folderPamieci, "analiza.bin");
+                    odcisk = PamiecAnalizy.Odcisk(typeof(Stan).Assembly.ManifestModule.ModuleVersionId.ToString(), mod, icities.MainModule);
+                    a = PamiecAnalizy.Wczytaj(plikPamieci, odcisk, Obiekty.NowaAnaliza, mod, icities.MainModule);
+                    Stan.Log(a != null ? "Gra: analiza z pamięci w " + (int)(DateTime.Now - start).TotalMilliseconds + " ms" : "Gra: brak pasującej pamięci analizy – pełna analiza");
+                }
+                catch (Exception e) { a = null; Stan.Log("Gra: pamięć analizy nieużyta (" + e.Message + ") – pełna analiza"); }
+                if (a == null)
+                {
+                    a = Obiekty.AnalizujGre(mod, icities.MainModule);
+                    try { if (plikPamieci != null && odcisk != null) PamiecAnalizy.Zapisz(plikPamieci, odcisk, a, mod, icities.MainModule); }
+                    catch (Exception e) { Stan.Log("Gra: nie zapisano pamięci analizy: " + e.Message); try { File.Delete(plikPamieci); } catch { } }
+                }
                 var klucze = new HashSet<string>(a.SlotyId());
                 klucze.Remove(AnalizaId.Korzen);
                 PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
@@ -201,7 +220,23 @@ namespace LimityBezGranic.Patch
                 var rp = new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate };
                 var gra = AssemblyDefinition.ReadAssembly(Path.Combine(gamePaths.ManagedFolderPath, "Assembly-CSharp.dll"), rp).MainModule;
                 var ic = AssemblyDefinition.ReadAssembly(Path.Combine(gamePaths.ManagedFolderPath, "ICities.dll"), rp).MainModule;
-                var a = Obiekty.AnalizujGre(gra, ic);
+                AnalizaId a = null;
+                string plik = null, odcisk = null;
+                try
+                {
+                    var folderPamieci = Path.Combine(gamePaths.AppDataPath, "LimityBezGranic_pamiec_gry");
+                    Directory.CreateDirectory(folderPamieci);
+                    plik = Path.Combine(folderPamieci, "analiza_dysk.bin");
+                    odcisk = PamiecAnalizy.Odcisk(typeof(Stan).Assembly.ManifestModule.ModuleVersionId.ToString(), gra, ic);
+                    a = PamiecAnalizy.Wczytaj(plik, odcisk, Obiekty.NowaAnaliza, gra, ic);
+                }
+                catch (Exception e) { a = null; Stan.Log("Mody: pamięć analizy nieużyta (" + e.Message + ")"); }
+                if (a == null)
+                {
+                    a = Obiekty.AnalizujGre(gra, ic);
+                    try { if (plik != null && odcisk != null) PamiecAnalizy.Zapisz(plik, odcisk, a, gra, ic); }
+                    catch (Exception e) { Stan.Log("Mody: nie zapisano pamięci analizy: " + e.Message); try { File.Delete(plik); } catch { } }
+                }
                 var klucze = new HashSet<string>(a.SlotyId());
                 klucze.Remove(AnalizaId.Korzen);
                 PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
@@ -266,8 +301,6 @@ namespace LimityBezGranic.Patch
                     {
                         var n = Path.GetFileName(d);
                         if (n.StartsWith("0Harmony") || n.StartsWith("CitiesHarmony") || n.StartsWith("Mono.") || n.StartsWith("System.")) continue;
-                        // Nasz własny DLL nie jest przerabiany – jego aktualizacja nie może kasować pamięci przeróbek.
-                        if (n.Equals("LimityBezGranic.dll", StringComparison.OrdinalIgnoreCase)) continue;
                         var bajty = File.ReadAllBytes(d);
                         var kopia = d + Kopia;
                         if (spis.TryGetValue(d, out var s) && File.Exists(kopia) && Skrot(bajty) == s) bajty = File.ReadAllBytes(kopia);

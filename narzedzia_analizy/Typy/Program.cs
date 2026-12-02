@@ -44,6 +44,40 @@ internal static class Program
                 Console.WriteLine("  " + s + "  typ=" + an.TypSlotu(s) + "  ID=" + an.JestId(s) + "  klasa=" + an.Klasa(s));
             return 0;
         }
+        // Test pamięci analizy: Typy.exe <gra> <plik_pamieci> --pamiec-test
+        if (args.Length >= 3 && args[2] == "--pamiec-test")
+        {
+            Func<ModuleDefinition[]> wczytaj = () => new[] {
+                ModuleDefinition.ReadModule(args[0], new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate }),
+                ModuleDefinition.ReadModule(Path.Combine(Path.GetDirectoryName(args[0]), "ICities.dll"), new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate }) };
+            Func<ModuleDefinition[], AnalizaId, string> przerob = (m, an) =>
+            {
+                var p1 = new PrzerabiaczId(m[0], an); p1.Wykonaj();
+                var rap = new System.Collections.Generic.List<string>(p1.Raport); var bl = new System.Collections.Generic.List<string>(p1.Bledy);
+                SerializerId.Przerob(m[0], an, WbudowaneId.Utworz(m[0]), rap, bl);
+                var p2 = new PrzerabiaczId(m[1], an); p2.Wykonaj();
+                var sb = new System.Text.StringBuilder();
+                foreach (var mm in m) using (var ms = new MemoryStream()) { mm.Write(ms); var b = ms.ToArray(); using (var md = System.Security.Cryptography.MD5.Create()) sb.Append(BitConverter.ToString(md.ComputeHash(b))).Append(' ').Append(b.Length).Append('\n'); }
+                sb.Append("raport " + rap.Count + " bledy " + bl.Count);
+                return sb.ToString();
+            };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var A = wczytaj();
+            var odA = PamiecAnalizy.Odcisk("test", A); long tOd = sw.ElapsedMilliseconds;
+            var aA = Obiekty.AnalizujGre(A[0], A[1]); long tAn = sw.ElapsedMilliseconds - tOd;
+            PamiecAnalizy.Zapisz(args[1], odA, aA, A); long tZap = sw.ElapsedMilliseconds - tOd - tAn;
+            var wynA = przerob(A, aA);
+            var B = wczytaj();
+            sw.Restart();
+            var odB = PamiecAnalizy.Odcisk("test", B); long tOdB = sw.ElapsedMilliseconds;
+            var aB = args.Length >= 4 && args[3] == "--pelna" ? Obiekty.AnalizujGre(B[0], B[1]) : PamiecAnalizy.Wczytaj(args[1], odB, Obiekty.NowaAnaliza, B); long tWcz = sw.ElapsedMilliseconds - tOdB;
+            if (aB == null) { Console.WriteLine("PAMIĘĆ NIE PASUJE (odciski " + (odA == odB ? "równe" : "różne") + ")"); return 1; }
+            var wynB = przerob(B, aB);
+            Console.WriteLine("odcisk " + tOd + " ms, analiza " + tAn + " ms, zapis " + tZap + " ms | odcisk2 " + tOdB + " ms, wczytanie " + tWcz + " ms, plik " + new FileInfo(args[1]).Length / 1024 + " KB");
+            Console.WriteLine("PEŁNA:\n" + wynA + "\nZ PAMIĘCI:\n" + wynB);
+            Console.WriteLine(wynA == wynB ? "WYNIK IDENTYCZNY" : "WYNIK RÓŻNY");
+            return wynA == wynB ? 0 : 2;
+        }
         // Tryb wszystkich obiektów: Typy.exe <gra> <wynik> --obiekty
         if (args.Length >= 3 && args[2] == "--obiekty")
         {

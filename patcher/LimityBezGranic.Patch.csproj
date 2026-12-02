@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <!-- Łatka PatchLoadera (.ipatch): przeróbka numeru postaci w ruchu ushort → uint w grze i w modach. -->
   <PropertyGroup>
     <TargetFramework>net35</TargetFramework>
@@ -9,7 +9,7 @@
     <Deterministic>true</Deterministic>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <Version>0.3.0</Version>
-    <PatchLoader>$(PatchLoaderDir)</PatchLoader>
+    <PatchLoader>F:\SteamLibrary\steamapps\workshop\content\255710\2041457644\PatchLoader</PatchLoader>
     <ModFolder>$(MSBuildProjectDirectory)\..\wydanie</ModFolder>
   </PropertyGroup>
   <ItemGroup>
@@ -24,6 +24,7 @@
     <Compile Include="..\narzedzia_analizy\Typy\PrzerobkaModu.cs" Link="Wspolne\PrzerobkaModu.cs" />
     <Compile Include="..\narzedzia_analizy\Typy\Postacie.cs" Link="Wspolne\Postacie.cs" />
     <Compile Include="..\narzedzia_analizy\Typy\Refleksja.cs" Link="Wspolne\Refleksja.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\PamiecAnalizy.cs" Link="Wspolne\PamiecAnalizy.cs" />
   </ItemGroup>
   <!-- PatchLoader szuka plików *.ipatch w folderach modów. -->
   <Target Name="KopiujDoGry" AfterTargets="Build" Condition="'$(BezKopii)' != 'true'">
