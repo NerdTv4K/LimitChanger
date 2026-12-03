@@ -116,6 +116,21 @@ namespace LimityBezGranic
             ["powitanie_tytul"] = new[] { "Limit Changer – important info", "Limit Changer – ważna informacja", "Limit Changer – wichtige Info",
                 "Limit Changer – information importante", "Limit Changer – información importante", "Limit Changer – важная информация",
                 "Limit Changer – informação importante", "Limit Changer – 重要信息", "Limit Changer – 중요 안내" },
+            ["aktualizacja_tytul"] = new[] { "Limit Changer updated to {0}", "Limit Changer zaktualizowany do {0}", "Limit Changer auf {0} aktualisiert",
+                "Limit Changer mis à jour en {0}", "Limit Changer actualizado a {0}", "Limit Changer обновлён до {0}",
+                "Limit Changer atualizado para {0}", "Limit Changer 已更新到 {0}", "Limit Changer {0}(으)로 업데이트됨" },
+            ["aktualizacja_co"] = new[] { "What's new:", "Co poprawiono:", "Was ist neu:", "Nouveautés :", "Novedades:", "Что нового:", "Novidades:", "更新内容：", "변경 사항:" },
+            // Lista zmian bieżącej wersji (przy każdym wydaniu podmień treść).
+            ["zmiany"] = new[] {
+                "• TM:PE in full mode: fixed \"Array index is out of range\" errors and \"Traffic Manager detected an error while loading saved data\". TM:PE tables now always match the raised limits.",
+                "• TM:PE w pełnym trybie: naprawione błędy „Array index is out of range” i „Traffic Manager detected an error while loading saved data”. Tablice TM:PE zawsze pasują teraz do podniesionych limitów.",
+                "• TM:PE im Vollmodus: Fehler „Array index is out of range“ und „Traffic Manager detected an error while loading saved data“ behoben. TM:PE-Tabellen passen jetzt immer zu den erhöhten Limits.",
+                "• TM:PE en mode complet : erreurs « Array index is out of range » et « Traffic Manager detected an error while loading saved data » corrigées. Les tables de TM:PE suivent désormais les limites relevées.",
+                "• TM:PE en modo completo: corregidos los errores «Array index is out of range» y «Traffic Manager detected an error while loading saved data». Las tablas de TM:PE ahora siempre coinciden con los límites aumentados.",
+                "• TM:PE в полном режиме: исправлены ошибки «Array index is out of range» и «Traffic Manager detected an error while loading saved data». Таблицы TM:PE теперь всегда соответствуют повышенным лимитам.",
+                "• TM:PE no modo completo: corrigidos os erros \"Array index is out of range\" e \"Traffic Manager detected an error while loading saved data\". As tabelas do TM:PE agora sempre acompanham os limites aumentados.",
+                "• 完整模式下的 TM:PE：修复了 “Array index is out of range” 和 “Traffic Manager detected an error while loading saved data” 错误。TM:PE 的数据表现在始终与提高后的上限一致。",
+                "• 전체 모드의 TM:PE: \"Array index is out of range\" 및 \"Traffic Manager detected an error while loading saved data\" 오류 수정. 이제 TM:PE 테이블이 항상 높아진 한도에 맞춰집니다." },
             ["powitanie_1"] = new[] {
                 "Full mode raises the limits by changing object IDs in the game from 16-bit to 32-bit. Limit Changer automatically adapts your other mods that use these IDs when the game starts. Your mod files are never changed permanently – the originals come back when full mode is turned off.",
                 "Pełny tryb podnosi limity, zmieniając numery obiektów w grze z 16-bitowych na 32-bitowe. Inne mody, które z nich korzystają, Limit Changer dostosowuje automatycznie przy starcie gry. Twoje pliki modów nie są zmieniane na stałe – oryginały wracają po wyłączeniu pełnego trybu.",

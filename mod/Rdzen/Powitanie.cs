@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using ColossalFramework.IO;
 using ColossalFramework.UI;
@@ -11,7 +11,12 @@ namespace LimityBezGranic
     internal static class Powitanie
     {
         private static string Plik => Path.Combine(DataLocation.localApplicationData, "LimityBezGranic_powitanie.txt");
-        internal static bool Pokazano => File.Exists(Plik);
+        // W pliku zapisujemy wersję, przy której okno zamknięto „Nie pokazuj więcej”. Inna wersja = aktualizacja:
+        // okno wraca (mimo wcześniejszego wyboru) z listą zmian.
+        private static readonly string Wersja = typeof(Powitanie).Assembly.GetName().Version.ToString(3);
+        private static string Zapisana { get { try { return File.Exists(Plik) ? File.ReadAllText(Plik).Trim() : null; } catch { return null; } } }
+        internal static bool Pokazano => Zapisana == Wersja;
+        private static bool Aktualizacja => Zapisana != null && Zapisana != Wersja;
         internal static bool Otwarte => obiekt != null;
         private const string Discord = "https://discord.gg/hbre7TtP";
 
@@ -33,7 +38,7 @@ namespace LimityBezGranic
 
         private static void Zamknij(UIPanel okno, bool zapamietaj = true)
         {
-            if (zapamietaj) try { File.WriteAllText(Plik, "tak"); } catch { }
+            if (zapamietaj) try { File.WriteAllText(Plik, Wersja); } catch { }
             try { if (okno != null && UIView.GetModalComponent() == okno) UIView.PopModal(); } catch { }
             if (okno != null) UnityEngine.Object.Destroy(okno.gameObject);
             Usun();
@@ -87,7 +92,8 @@ namespace LimityBezGranic
             uchwyt.relativePosition = Vector3.zero;
 
             var tytul = okno.AddUIComponent<UILabel>();
-            tytul.text = Jezyk.T("powitanie_tytul");
+            bool aktualizacja = Aktualizacja;
+            tytul.text = aktualizacja ? Jezyk.T("aktualizacja_tytul", Wersja) : Jezyk.T("powitanie_tytul");
             tytul.textScale = 1.15f;
             tytul.textColor = Jasny;
             tytul.relativePosition = new Vector3(M, 13f);
@@ -106,6 +112,26 @@ namespace LimityBezGranic
             znaczek.relativePosition = new Vector3(W - 62f - M, 12f);
 
             float y = 58f;
+            if (aktualizacja)
+            {
+                foreach (var klucz in new[] { "aktualizacja_co", "zmiany" })
+                {
+                    var l = okno.AddUIComponent<UILabel>();
+                    l.autoSize = false; l.wordWrap = true; l.autoHeight = true;
+                    l.width = W - 2f * M;
+                    l.textScale = klucz == "zmiany" ? .85f : .95f;
+                    l.textColor = klucz == "zmiany" ? Jasny : Sekcja;
+                    l.text = Jezyk.T(klucz);
+                    l.relativePosition = new Vector3(M, y);
+                    y += l.height + (klucz == "zmiany" ? 16f : 6f);
+                }
+                var linia = okno.AddUIComponent<UIPanel>();
+                linia.backgroundSprite = "GenericPanelWhite";
+                linia.color = TloNaglowka;
+                linia.size = new Vector2(W - 2f * M, 2f);
+                linia.relativePosition = new Vector3(M, y);
+                y += 14f;
+            }
             foreach (var klucz in new[] { "powitanie_1", "powitanie_2", "powitanie_3" })
             {
                 var akapit = okno.AddUIComponent<UILabel>();
