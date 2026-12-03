@@ -118,7 +118,9 @@ public static class PrzerobkaModu
                 int stale = StaleZnanychModow(kv.Value, w.Raport);
                 int rzut = PoprawRzutowaniaKolekcji(kv.Value);
                 if (rzut > 0) w.Raport.Add("Rzutowania kolekcji <ushort> → <uint>: " + rzut);
-                if (prz.Zmian + refl + kody + stale + rzut > 0) zmienione.Add(kv.Value);
+                int odp = RozpakowanieRefleksji(kv.Value);
+                if (odp > 0) w.Raport.Add("Odczyt pól przez refleksję (unbox ushort → Convert): " + odp);
+                if (prz.Zmian + refl + kody + stale + rzut + odp > 0) zmienione.Add(kv.Value);
             }
             catch (Exception e) { w.Bledy.Add("Przeróbka: " + e.Message); w.Bajty = null; }
         }
@@ -456,6 +458,37 @@ public static class PrzerobkaModu
                     ile++;
                 }
         if (ile > 0) raport.Add("Mapy bitowe obiektów → limity: " + ile);
+        return ile;
+    }
+
+    // Mody czytają pola gry przez refleksję i rozpakowują je jako ushort: (ushort)pole.GetValue(narzedzie) – np. Extra
+    // Landscaping Tools: TreeTool.m_upgradeSegment. W pełnym trybie to pole ma typ uint → InvalidCastException przy każdym
+    // OnGUI narzędzia. Zamieniamy „unbox.any UInt16” po GetValue/Invoke na Convert.ToUInt32(object) + conv.u2 – działa dla
+    // obu typów (ushort i uint), więc jest bezpieczne także dla pól, które nie zostały poszerzone.
+    public static int RozpakowanieRefleksji(ModuleDefinition mod)
+    {
+        if (mod.Assembly?.Name.Name?.StartsWith("LimityBezGranic") == true || mod.Assembly?.Name.Name?.StartsWith("Watki") == true) return 0;
+        int ile = 0;
+        MethodReference konw = null;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+            {
+                var lista = m.Body.Instructions.ToList();
+                foreach (var i in lista)
+                {
+                    if (i.OpCode.Code != Mono.Cecil.Cil.Code.Unbox_Any || !(i.Operand is TypeReference tr) || tr.MetadataType != MetadataType.UInt16) continue;
+                    if (!(i.Previous?.Operand is MethodReference mr)) continue;
+                    string typ = mr.DeclaringType.FullName;
+                    bool refl = (mr.Name == "GetValue" && (typ == "System.Reflection.FieldInfo" || typ == "System.Reflection.PropertyInfo")) ||
+                                (mr.Name == "Invoke" && (typ == "System.Reflection.MethodBase" || typ == "System.Reflection.MethodInfo"));
+                    if (!refl) continue;
+                    if (konw == null) konw = mod.ImportReference(typeof(Convert).GetMethod("ToUInt32", new[] { typeof(object) }));
+                    i.OpCode = Mono.Cecil.Cil.OpCodes.Call;
+                    i.Operand = konw;
+                    m.Body.GetILProcessor().InsertAfter(i, Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Conv_U2));
+                    ile++;
+                }
+            }
         return ile;
     }
 

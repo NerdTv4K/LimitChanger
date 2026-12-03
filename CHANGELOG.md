@@ -3,6 +3,7 @@
 ## 1.0.11
 - Full mode: segments and nodes always use the raised limit, also with Node Controller Renewal / Stops & Stations (fixes 'Array index is out of range' in TM:PE CalculateCorners / PrioritySignsTool and Hide Crosswalks).
 - Old Extended Managers Library prop data is read only once and removed from the save (it was re-read on every load, changing prop types and duplicating props).
+- Mods reading game fields through reflection as ushort (Extra Landscaping Tools tree tool) no longer throw InvalidCastException in full mode.
 
 ## 1.0.10
 - Fixed: **Adaptive Networks** errors while building roads ("Array index is out of range" in NetworkExtensionManager.UpdateNode). Bitmaps of updated segments/nodes (
