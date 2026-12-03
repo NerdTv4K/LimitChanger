@@ -136,11 +136,81 @@ namespace LimityBezGranic
             return false;
         }
 
-        // Blok dodatkowych drzew w formacie Unlimited Trees (wersje 1–3).
+        // ---- Zapisy z Tree Control (blok "MoreTrees") – Tree Control wyłączony, jego drzewa zostały w zapisie ----
+        internal const string KluczTreeControl = "MoreTrees";
+        internal static bool PrzejetoTreeControl;
+
+        private sealed class DaneTreeControl : IDataContainer
+        {
+            internal static TreeInstance[] Bufor;
+            internal static int Wczytane, Utracone;
+
+            public void Deserialize(DataSerializer s)
+            {
+                if (s.ReadInt32() > 0) return; // nieznana wersja formatu
+                int n = s.ReadInt32();
+                if (n <= Vanilla || n > 16 * 1048576) return;
+                TreeInstance[] b = Bufor;
+                var flagi = new ushort[n];
+                var f = EncodedArray.UShort.BeginRead(s);
+                for (int i = Vanilla; i < n; i++)
+                    flagi[i] = (ushort)(f.Read() & ~(int)(TreeInstance.Flags.FireDamage | TreeInstance.Flags.Burning));
+                f.EndRead();
+                var info = new ushort[n];
+                PrefabCollection<TreeInfo>.BeginDeserialize(s, true);
+                for (int i = Vanilla; i < n; i++) if (flagi[i] != 0) info[i] = (ushort)PrefabCollection<TreeInfo>.Deserialize(true);
+                PrefabCollection<TreeInfo>.EndDeserialize(s, true);
+                var x = EncodedArray.Short.BeginRead(s);
+                var px = new short[n];
+                for (int i = Vanilla; i < n; i++) if (flagi[i] != 0) px[i] = x.Read();
+                x.EndRead();
+                var z = EncodedArray.Short.BeginRead(s);
+                for (int i = Vanilla; i < n; i++)
+                {
+                    if (flagi[i] == 0) continue;
+                    short pz = z.Read();
+                    if (i >= b.Length) { Utracone++; continue; }
+                    b[i].m_flags = flagi[i];
+                    b[i].m_infoIndex = info[i];
+                    b[i].m_posX = px[i];
+                    b[i].m_posZ = pz;
+                    Wczytane++;
+                }
+                z.EndRead();
+                // Płonące drzewa – pomijamy (gaszone przy wczytaniu, jak w zwykłym zapisie powyżej limitu).
+            }
+
+            public void Serialize(DataSerializer s) { }
+            public void AfterDeserialize(DataSerializer s) { }
+        }
+
+        private static int WczytajTreeControl(TreeInstance[] bufor, byte[] bajty)
+        {
+            DaneTreeControl.Bufor = bufor;
+            DaneTreeControl.Wczytane = DaneTreeControl.Utracone = 0;
+            using (var strumien = new System.IO.MemoryStream(bajty))
+                DataSerializer.Deserialize<DaneTreeControl>(strumien, DataSerializer.Mode.Memory, _ => typeof(DaneTreeControl));
+            DaneTreeControl.Bufor = null;
+            PrzejetoTreeControl = true;
+            Log.Info("Drzewa: przejęto zapis Tree Control – " + DaneTreeControl.Wczytane + " drzew ponad limit gry" +
+                     (DaneTreeControl.Utracone > 0 ? ", NIE zmieściło się: " + DaneTreeControl.Utracone : "") + ".");
+            return DaneTreeControl.Wczytane;
+        }
+
+        // Blok dodatkowych drzew w formacie Unlimited Trees (wersje 1–3) albo Tree Control ("MoreTrees").
         private static int WczytajDodatkowe(TreeInstance[] bufor)
         {
             var magazyn = Singleton<SimulationManager>.instance.m_serializableDataStorage;
             byte[] bajty;
+            PrzejetoTreeControl = false;
+            lock (magazyn)
+                if (magazyn.TryGetValue(KluczTreeControl, out bajty) && bajty != null) { }
+                else bajty = null;
+            if (bajty != null)
+            {
+                try { return WczytajTreeControl(bufor, bajty); }
+                catch (Exception e) { Log.Blad("Drzewa: błąd odczytu danych Tree Control: " + e); }
+            }
             lock (magazyn)
                 if (!magazyn.TryGetValue(KluczDanych, out bajty)) return 0;
             if (bajty == null || bajty.Length < 2 || bajty.Length % 2 != 0) return 0;
@@ -271,6 +341,14 @@ namespace LimityBezGranic
             try
             {
                 if (Drzewa.Aktywny) Drzewa.ZapiszDodatkowe();
+                // Dane przejęte od wyłączonych modów zapisuje teraz Limit Changer – stary blok usuwamy, żeby po
+                // ponownym włączeniu tamtego moda nie wczytał nieaktualnych danych.
+                var magazyn = Singleton<SimulationManager>.instance.m_serializableDataStorage;
+                lock (magazyn)
+                {
+                    if (Drzewa.Aktywny && Drzewa.PrzejetoTreeControl) magazyn.Remove(Drzewa.KluczTreeControl);
+                    if (Propy.Aktywny && Propy.PrzejetoEml) magazyn.Remove(Propy.KluczEml);
+                }
             }
             catch (Exception e)
             {

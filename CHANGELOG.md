@@ -1,5 +1,13 @@
 # Changelog – Limit Changer
 
+## 1.0.9
+- Fixed: remaining **TM:PE** "Array index is out of range" errors after unpausing and while building roads. TM:PE keeps some tables as auto-properties and caches the path-unit array in its path-finding threads; Limit Changer now resizes those as well (vehicles, road/node update bitmaps, path units) and re-syncs TM:PE's path-finding with the raised path limit.
+- Fixed: "Traffic Manager detected an error while loading saved data" (GeometryManager / RoutingManager tables had the old segment and node sizes).
+- **Adaptive Networks**, **Network Skins** and other mods: game sizes hard-coded in mods (segments, nodes, segment ends, buildings, lanes, vehicles) are now adapted generically, including their ushort loop counters.
+- Fixed: mod patches that look up game methods with long parameter lists (e.g. Network Skins NetTool.CreateNode) silently failed in full mode.
+- KianCommons-based mods (Adaptive Networks, Skyve…): transpilers searching for 16-bit locals in game code now find the widened 32-bit ones.
+- New: Limit Changer reads extra props saved by **Extended Managers Library / Prop Anarchy** and extra trees saved by **Tree Control**.
+- Fixed: random "Array index is out of range" simulation errors from Chirper (MessageManager.GetRandomCitizenID). The patcher was also rewriting game sizes inside Limit Changer itself, which broke some of its own limit rules (e.g. building loops stayed at 49,152). Limit Changer's own files are now excluded, and all its game patches apply correctly again.
 ## 1.0.8
 - Fixed: with **TM:PE** in full mode, "Array index is out of range" simulation errors (ExtVehicleManager, CustomPathFind) and "Traffic Manager detected an error while loading saved data". Depending on mod load order, TM:PE could create its vehicle/citizen/lane tables before Limit Changer raised the limits, so they stayed at the old size. Limit Changer now resizes those TM:PE tables to the raised limits when a city is loaded.
 - New: after every update the info window shows what changed, in the game's language (also if "Don't show again" was chosen before).

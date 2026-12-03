@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using ColossalFramework;
 
@@ -23,12 +23,58 @@ namespace LimityBezGranic
                 ile += Powieksz(tmpe, "TrafficManager.Manager.Impl.ExtCitizenInstanceManager", "ExtInstances", Dlugosc(Singleton<CitizenManager>.instance, "m_instances"));
                 ile += Powieksz(tmpe, "TrafficManager.Manager.Impl.ExtCitizenManager", "ExtCitizens", Dlugosc(Singleton<CitizenManager>.instance, "m_citizens"));
                 ile += Powieksz(tmpe, "TrafficManager.Manager.Impl.SpeedLimitManager", "cachedLaneSpeedLimits_", Dlugosc(Singleton<NetManager>.instance, "m_lanes"));
+                // Mapy bitowe „zmienionych” odcinków/węzłów (1 bit na obiekt, rozmiar wpisany na sztywno: 36864/64, 32768/64).
+                int odc = (Dlugosc(Singleton<NetManager>.instance, "m_segments") + 63) / 64;
+                int wez = (Dlugosc(Singleton<NetManager>.instance, "m_nodes") + 63) / 64;
+                ile += Powieksz(tmpe, "TrafficManager.Manager.Impl.GeometryManager", "updatedSegmentBuckets", odc);
+                ile += Powieksz(tmpe, "TrafficManager.Manager.Impl.GeometryManager", "updatedNodeBuckets", wez);
+                ile += Powieksz(tmpe, "TrafficManager.Manager.Impl.RoutingManager", "updatedSegmentBuckets", odc);
+                ile += OdswiezSciezki(tmpe);
                 if (ile > 0) Log.Info("TM:PE: dopasowano " + ile + " tablic do limitów gry.");
             }
             catch (Exception e)
             {
                 Log.Blad("TM:PE: nie udało się dopasować tablic: " + e.Message);
             }
+        }
+
+        // Po wczytaniu gry – druga kontrola (zapis mógł zmienić rozmiar ścieżek po OnCreated).
+        internal static void PoWczytaniu()
+        {
+            foreach (var z in AppDomain.CurrentDomain.GetAssemblies())
+                if (z.GetName().Name == "TrafficManager")
+                {
+                    try { if (OdswiezSciezki(z) > 0) Log.Info("TM:PE: odświeżono tablicę ścieżek po wczytaniu."); }
+                    catch (Exception e) { Log.Blad("TM:PE: ścieżki: " + e.Message); }
+                    return;
+                }
+        }
+
+        // TM:PE podmienia PathManager na własny CustomPathManager, który ma KOPIĘ odwołania do tablicy ścieżek (m_pathUnits),
+        // a jego watki wyszukiwania tras (CustomPathFind.pathUnits_) – kolejną. Gdy powiększymy tablicę ścieżek gry, watki
+        // TM:PE pracują na starej, małej → „Array index is out of range” w PathFindThread. TM:PE ma do tego własną metodę
+        // UpdatePathUnitsReference (podmienia wszystkie odwołania i kolejkę) – wywołujemy ją z największą tablicą.
+        private static int OdswiezSciezki(Assembly tmpe)
+        {
+            var typ = tmpe.GetType("TrafficManager.Custom.PathFinding.CustomPathManager", false);
+            if (typ == null) return 0;
+            const BindingFlags W = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var inst = typ.GetField("_instance", W)?.GetValue(null) as PathManager;
+            var metoda = typ.GetMethod("UpdatePathUnitsReference", W);
+            if (inst == null || metoda == null) return 0;
+            Array32<PathUnit> naj = null;
+            foreach (var kand in new[] { Singleton<PathManager>.instance, inst, typ.GetField("stockPathManager_", W)?.GetValue(inst) as PathManager })
+                if (kand != null && kand.m_pathUnits != null && (naj == null || kand.m_pathUnits.m_size > naj.m_size)) naj = kand.m_pathUnits;
+            if (naj == null) return 0;
+            bool zgodne = inst.m_pathUnits == naj;
+            var watki = typ.GetField("_replacementPathFinds", W)?.GetValue(inst) as Array;
+            var poleW = tmpe.GetType("TrafficManager.Custom.PathFinding.CustomPathFind", false)?.GetField("pathUnits_", W);
+            if (watki != null && poleW != null)
+                foreach (var w in watki) if (w != null && poleW.GetValue(w) != naj) zgodne = false;
+            if (zgodne) return 0;
+            metoda.Invoke(inst, new object[] { naj });
+            Log.Info("TM:PE: ścieżki (CustomPathManager i watki tras) → " + naj.m_size);
+            return 1;
         }
 
         // Długość bufora tablicy gry (Array16/Array32 – przez refleksję, bo typ pola zależy od trybu).
@@ -51,7 +97,9 @@ namespace LimityBezGranic
             foreach (var f in typ.GetFields(S))
                 if (f.FieldType == typ) { inst = f.GetValue(null); if (inst != null) break; }
             if (inst == null) return 0;
-            var pole = typ.GetField(nazwaPola, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            const BindingFlags I = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            // Pole zwykłe albo ukryte pole auto-właściwości (np. „public ExtVehicle[] ExtVehicles { get; }”).
+            var pole = typ.GetField(nazwaPola, I) ?? typ.GetField("<" + nazwaPola + ">k__BackingField", I);
             var stara = pole?.GetValue(inst) as Array;
             if (stara == null || stara.Length >= rozmiar) return 0;
 

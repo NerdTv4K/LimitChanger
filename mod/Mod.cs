@@ -17,7 +17,11 @@ namespace LimityBezGranic
             Debug.Log("[Limity Bez Granic] Włączono moda. Pełny tryb: " + (Gra.Przerobiona ? "aktywny" : Zgoda.Udzielona ? "włączony, aktywny po ponownym uruchomieniu" : "wyłączony"));
             Powitanie.PokazWMenu();
             Zgoda.PytajWMenu();
-            HarmonyHelper.DoOnHarmonyReady(Latki.Zastosuj);
+            HarmonyHelper.DoOnHarmonyReady(() =>
+            {
+                Latki.Zastosuj();
+                try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
+            });
         }
 
         // Opcje moda: przełącznik pełnego trybu (łatka gry + podmiana DLL modów).
@@ -78,10 +82,14 @@ namespace LimityBezGranic
         {
             Latki.PowiekszTablice();
             ZgodnoscTmpe.Dopasuj();
+            try { ZgodnoscNs.Zastosuj(); } catch (System.Exception e) { Log.Blad("Network Skins: " + e.Message); }
+            try { ZgodnoscChirper.Zastosuj(); } catch (System.Exception e) { Log.Blad("Chirper: " + e.Message); }
+            try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
         }
 
         public override void OnLevelLoaded(LoadMode mode)
         {
+            ZgodnoscTmpe.PoWczytaniu();
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario)
                 return;
             Usun();

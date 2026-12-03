@@ -281,11 +281,166 @@ public static class PrzerobkaModu
         return ile;
     }
 
+    // ---------- Rozmiary gry wpisane na sztywno w DOWOLNYM modzie ----------
+    // Mody kopiują rozmiary gry jako liczby (new NetSegmentExt[36864], for (ushort i = 0; i < 32768; i++), id >= 36864…).
+    // Po podniesieniu limitów ich tablice są za małe („Array index is out of range”), a pętle nie dochodzą do nowych numerów.
+    // Podmieniamy liczbę tylko jako rozmiar tablicy albo granicę porównania; niejednoznaczne liczby (32768, 16384, 262144)
+    // tylko tam, gdzie kontekst wskazuje na węzły / pojazdy / pasy. Liczniki ushort takich pętli poszerzamy do uint.
+    private sealed class StalaGry { public int Nowa; public string Slowo; public StalaGry(int n, string s) { Nowa = n; Slowo = s; } }
+    private static readonly Dictionary<int, StalaGry> StaleOgolne = new Dictionary<int, StalaGry>
+    {
+        { 36864, new StalaGry(LimitObiektow, null) },       // odcinki
+        { 73728, new StalaGry(2 * LimitObiektow, null) },   // końce odcinków
+        { 49152, new StalaGry(LimitObiektow, null) },       // budynki = też początek uchwytów kolorów odcinków
+        { 86016, new StalaGry(2 * LimitObiektow, null) },   // początek uchwytów kolorów węzłów (RenderManager)
+        { 118784, new StalaGry(3 * LimitObiektow, null) },  // początek uchwytów tras transportu
+        { 32768, new StalaGry(LimitObiektow, "Node") },     // węzły
+        { 16384, new StalaGry(LimitObiektow, "Vehicle") },  // pojazdy
+        { 262144, new StalaGry(LimitPasow, "Lane") },       // pasy
+    };
+
+    private static bool Porownanie(Mono.Cecil.Cil.Code c) =>
+        c == Mono.Cecil.Cil.Code.Blt || c == Mono.Cecil.Cil.Code.Blt_S || c == Mono.Cecil.Cil.Code.Blt_Un || c == Mono.Cecil.Cil.Code.Blt_Un_S ||
+        c == Mono.Cecil.Cil.Code.Ble || c == Mono.Cecil.Cil.Code.Ble_S || c == Mono.Cecil.Cil.Code.Ble_Un || c == Mono.Cecil.Cil.Code.Ble_Un_S ||
+        c == Mono.Cecil.Cil.Code.Bge || c == Mono.Cecil.Cil.Code.Bge_S || c == Mono.Cecil.Cil.Code.Bge_Un || c == Mono.Cecil.Cil.Code.Bge_Un_S ||
+        c == Mono.Cecil.Cil.Code.Bgt || c == Mono.Cecil.Cil.Code.Bgt_S || c == Mono.Cecil.Cil.Code.Bgt_Un || c == Mono.Cecil.Cil.Code.Bgt_Un_S ||
+        c == Mono.Cecil.Cil.Code.Clt || c == Mono.Cecil.Cil.Code.Clt_Un || c == Mono.Cecil.Cil.Code.Cgt || c == Mono.Cecil.Cil.Code.Cgt_Un;
+
+    // Zmienna lokalna wczytywana instrukcją (ldloc*), albo null.
+    private static Mono.Cecil.Cil.VariableDefinition ZmiennaLd(Mono.Cecil.Cil.Instruction i, MethodDefinition m)
+    {
+        if (i == null) return null;
+        var v = m.Body.Variables;
+        switch (i.OpCode.Code)
+        {
+            case Mono.Cecil.Cil.Code.Ldloc_0: return v.Count > 0 ? v[0] : null;
+            case Mono.Cecil.Cil.Code.Ldloc_1: return v.Count > 1 ? v[1] : null;
+            case Mono.Cecil.Cil.Code.Ldloc_2: return v.Count > 2 ? v[2] : null;
+            case Mono.Cecil.Cil.Code.Ldloc_3: return v.Count > 3 ? v[3] : null;
+            case Mono.Cecil.Cil.Code.Ldloc: case Mono.Cecil.Cil.Code.Ldloc_S: return i.Operand as Mono.Cecil.Cil.VariableDefinition;
+        }
+        return null;
+    }
+
+    private static Mono.Cecil.Cil.VariableDefinition ZmiennaSt(Mono.Cecil.Cil.Instruction i, MethodDefinition m)
+    {
+        if (i == null) return null;
+        var v = m.Body.Variables;
+        switch (i.OpCode.Code)
+        {
+            case Mono.Cecil.Cil.Code.Stloc_0: return v.Count > 0 ? v[0] : null;
+            case Mono.Cecil.Cil.Code.Stloc_1: return v.Count > 1 ? v[1] : null;
+            case Mono.Cecil.Cil.Code.Stloc_2: return v.Count > 2 ? v[2] : null;
+            case Mono.Cecil.Cil.Code.Stloc_3: return v.Count > 3 ? v[3] : null;
+            case Mono.Cecil.Cil.Code.Stloc: case Mono.Cecil.Cil.Code.Stloc_S: return i.Operand as Mono.Cecil.Cil.VariableDefinition;
+        }
+        return null;
+    }
+
+    // Czy metoda / jej klasa / cokolwiek, do czego się odwołuje, ma w nazwie słowo (np. „Node”).
+    private static bool Kontekst(MethodDefinition m, string slowo)
+    {
+        if (m.Name.Contains(slowo) || m.DeclaringType.FullName.Contains(slowo)) return true;
+        foreach (var i in m.Body.Instructions)
+        {
+            if (i.Operand is MemberReference r && r.FullName.Contains(slowo)) return true;
+        }
+        return false;
+    }
+
+    // Pole, do którego trafia nowa tablica (newarr → [dup…] stfld/stsfld), albo null.
+    private static string PoleTablicy(Mono.Cecil.Cil.Instruction newarr)
+    {
+        var n = newarr.Next;
+        if (n != null && (n.OpCode.Code == Mono.Cecil.Cil.Code.Stfld || n.OpCode.Code == Mono.Cecil.Cil.Code.Stsfld)) return ((FieldReference)n.Operand).Name;
+        return null;
+    }
+
+    public static int StaleOgolneModu(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0, petli = 0;
+        var licz = new Dictionary<int, int>();
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+            {
+                var poszerz = new HashSet<Mono.Cecil.Cil.VariableDefinition>();
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.OpCode.Code != Mono.Cecil.Cil.Code.Ldc_I4 || !(i.Operand is int v) || !StaleOgolne.TryGetValue(v, out var s)) continue;
+                    var nast = i.Next?.OpCode.Code;
+                    if (nast == null) continue;
+                    bool ok = false;
+                    // Liczby charakterystyczne (36864, 73728, 49152, uchwyty) – wszędzie poza operacjami bitowymi.
+                    if (s.Slowo == null && nast != Mono.Cecil.Cil.Code.And && nast != Mono.Cecil.Cil.Code.Or && nast != Mono.Cecil.Cil.Code.Xor)
+                    {
+                        ok = true;
+                        var zmi = ZmiennaLd(i.Previous, m);
+                        if (Porownanie(nast.Value) && zmi != null && zmi.VariableType.MetadataType == MetadataType.UInt16 && s.Nowa > 65535) poszerz.Add(zmi);
+                    }
+                    else if (nast == Mono.Cecil.Cil.Code.Newarr)
+                    {
+                        string el = ((TypeReference)i.Next.Operand).Name, pole = PoleTablicy(i.Next) ?? "";
+                        ok = s.Slowo == null || el.Contains(s.Slowo) || pole.Contains(s.Slowo);
+                    }
+                    else if (Porownanie(nast.Value))
+                    {
+                        // Porównanie z numerem: przed stałą wczytana zmienna/argument liczbowy.
+                        var p = i.Previous;
+                        string kp = p?.OpCode.Code.ToString() ?? "";
+                        bool liczba = p != null && (ZmiennaLd(p, m) != null || kp.StartsWith("Ldarg") || kp.StartsWith("Ldind") || kp == "Ldfld" || kp == "Ldsfld" || kp.StartsWith("Conv") ||
+                                                    (ZmiennaSt(p, m) != null && p.Previous?.OpCode.Code == Mono.Cecil.Cil.Code.Dup));
+                        ok = liczba && (s.Slowo == null || Kontekst(m, s.Slowo));
+                        var zm = ZmiennaLd(p, m);
+                        if (ok && zm != null && zm.VariableType.MetadataType == MetadataType.UInt16 && s.Nowa > 65535) poszerz.Add(zm);
+                    }
+                    if (!ok) continue;
+                    i.Operand = s.Nowa;
+                    ile++;
+                    licz[v] = (licz.TryGetValue(v, out var n) ? n : 0) + 1;
+                }
+                // Pętle ushort po długości tablicy (i < tab.Length): ldloc v; …; ldlen; conv.i4; blt
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (!Porownanie(i.OpCode.Code)) continue;
+                    var p = i.Previous;
+                    if (p != null && p.OpCode.Code == Mono.Cecil.Cil.Code.Conv_I4) p = p.Previous;
+                    if (p == null || p.OpCode.Code != Mono.Cecil.Cil.Code.Ldlen) continue;
+                    p = p.Previous;
+                    while (p != null && (p.OpCode.Code == Mono.Cecil.Cil.Code.Ldfld || p.OpCode.Code == Mono.Cecil.Cil.Code.Ldsfld || p.OpCode.Code.ToString().StartsWith("Ldarg") || ZmiennaLd(p, m)?.VariableType.IsArray == true))
+                    {
+                        var z = ZmiennaLd(p, m);
+                        if (z != null && z.VariableType.MetadataType == MetadataType.UInt16) break;
+                        p = p.Previous;
+                    }
+                    var zm = ZmiennaLd(p, m);
+                    if (zm != null && zm.VariableType.MetadataType == MetadataType.UInt16) poszerz.Add(zm);
+                }
+                // Zmienne z adresem (ldloca) zostawiamy – zmiana typu zepsułaby ref ushort.
+                foreach (var i in m.Body.Instructions)
+                    if ((i.OpCode.Code == Mono.Cecil.Cil.Code.Ldloca || i.OpCode.Code == Mono.Cecil.Cil.Code.Ldloca_S) && i.Operand is Mono.Cecil.Cil.VariableDefinition va) poszerz.Remove(va);
+                foreach (var zm in poszerz)
+                {
+                    zm.VariableType = mod.TypeSystem.UInt32;
+                    // Przycięcie do 16 bitów przed zapisem (i++ na ushort) – zamiana na nop (zachowuje cele skoków).
+                    foreach (var i in m.Body.Instructions)
+                        if ((i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_U2 || i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_I2) && ZmiennaSt(i.Next, m) == zm)
+                        { i.OpCode = Mono.Cecil.Cil.OpCodes.Nop; i.Operand = null; }
+                    petli++;
+                }
+            }
+        if (ile + petli > 0)
+            raport.Add("Rozmiary gry → limity: " + string.Join(", ", licz.Select(kv => kv.Key + "×" + kv.Value).ToArray()) + (petli > 0 ? "; liczniki pętli ushort→uint: " + petli : ""));
+        return ile + petli;
+    }
+
     public static int StaleZnanychModow(ModuleDefinition mod, List<string> raport)
     {
+        // Nasz własny mod (i jego pomocnicy): jego liczby to WARTOŚCI Z GRY do wyszukania (reguły „49152 → limit”),
+        // a nie rozmiary – podmiana zepsułaby reguły (np. „262144 → 262144” i pętla chirpera zostawała na 49152).
+        if (mod.Assembly?.Name.Name?.StartsWith("LimityBezGranic") == true || mod.Assembly?.Name.Name?.StartsWith("Watki") == true) return 0;
         if (mod.Assembly?.Name.Name == "ImprovedPublicTransport2") return StaleIpt2(mod, raport);
         if (mod.Assembly?.Name.Name == "IntersectionMarkingTool") return StaleImt(mod, raport);
-        if (mod.Assembly?.Name.Name != "TrafficManager") return 0;
+        if (mod.Assembly?.Name.Name != "TrafficManager") return StaleOgolneModu(mod, raport);
         int ile = 0;
         var licz = new Dictionary<int, int>();
         foreach (var t in AnalizaId.Wszystkie(mod.Types))

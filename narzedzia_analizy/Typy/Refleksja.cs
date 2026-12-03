@@ -58,7 +58,7 @@ public static class Refleksja
             // Dalej: budowa tablicy typów aż do wywołania szukającego metody.
             var elementy = new Dictionary<int, Instruction>();
             int dlugosc = -1, ostatniIndeks = -1;
-            for (int j = i + 3; j < ins.Count && j < i + 80; j++)
+            for (int j = i + 3; j < ins.Count && j < i + 600; j++) // długie listy (np. NetTool.CreateNode: 19 typów × ~6 instrukcji)
             {
                 var c = ins[j];
                 if (c.OpCode.Code == Code.Newarr && c.Operand is TypeReference et && et.FullName == "System.Type")
