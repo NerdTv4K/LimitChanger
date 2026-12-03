@@ -433,7 +433,39 @@ public static class PrzerobkaModu
         return ile + petli;
     }
 
+    // Mapy bitowe „1 bit na obiekt” (new ulong[36864/64] itd.): odcinki 576, końce odcinków 1152, węzły 512, budynki 768.
+    // 576/1152/768 są charakterystyczne przy new ulong[]; 512 tylko gdy pole/metoda dotyczy węzłów.
+    private static int MapyBitowe(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.OpCode.Code != Mono.Cecil.Cil.Code.Newarr || !(i.Operand is TypeReference et) || et.MetadataType != MetadataType.UInt64) continue;
+                    var c = i.Previous;
+                    if (c == null || c.OpCode.Code != Mono.Cecil.Cil.Code.Ldc_I4 || !(c.Operand is int v)) continue;
+                    string pole = PoleTablicy(i) ?? "";
+                    int nowa = 0;
+                    if (v == 576) nowa = LimitObiektow / 64;
+                    else if (v == 1152) nowa = 2 * LimitObiektow / 64;
+                    else if (v == 768) nowa = LimitObiektow / 64;
+                    else if (v == 512 && (pole.IndexOf("Node", StringComparison.OrdinalIgnoreCase) >= 0 || Kontekst(m, "Node"))) nowa = LimitObiektow / 64;
+                    if (nowa == 0) continue;
+                    c.Operand = nowa;
+                    ile++;
+                }
+        if (ile > 0) raport.Add("Mapy bitowe obiektów → limity: " + ile);
+        return ile;
+    }
+
     public static int StaleZnanychModow(ModuleDefinition mod, List<string> raport)
+    {
+        if (mod.Assembly?.Name.Name?.StartsWith("LimityBezGranic") == true || mod.Assembly?.Name.Name?.StartsWith("Watki") == true) return 0;
+        return MapyBitowe(mod, raport) + StaleZnanychModowBezMap(mod, raport);
+    }
+
+    private static int StaleZnanychModowBezMap(ModuleDefinition mod, List<string> raport)
     {
         // Nasz własny mod (i jego pomocnicy): jego liczby to WARTOŚCI Z GRY do wyszukania (reguły „49152 → limit”),
         // a nie rozmiary – podmiana zepsułaby reguły (np. „262144 → 262144” i pętla chirpera zostawała na 49152).

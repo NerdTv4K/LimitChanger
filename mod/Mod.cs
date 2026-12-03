@@ -84,6 +84,8 @@ namespace LimityBezGranic
             ZgodnoscTmpe.Dopasuj();
             try { ZgodnoscNs.Zastosuj(); } catch (System.Exception e) { Log.Blad("Network Skins: " + e.Message); }
             try { ZgodnoscChirper.Zastosuj(); } catch (System.Exception e) { Log.Blad("Chirper: " + e.Message); }
+            try { ZgodnoscAn.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Networks: " + e.Message); }
+            try { ZgodnoscRealTime.Zastosuj(); } catch (System.Exception e) { Log.Blad("Real Time: " + e.Message); }
             try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
         }
 
