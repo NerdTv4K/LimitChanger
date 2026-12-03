@@ -2,6 +2,7 @@
 
 ## 1.0.8
 - Fixed: with **TM:PE** in full mode, "Array index is out of range" simulation errors (ExtVehicleManager, CustomPathFind) and "Traffic Manager detected an error while loading saved data". Depending on mod load order, TM:PE could create its vehicle/citizen/lane tables before Limit Changer raised the limits, so they stayed at the old size. Limit Changer now resizes those TM:PE tables to the raised limits when a city is loaded.
+- New: after every update the info window shows what changed, in the game's language (also if "Don't show again" was chosen before).
 
 ## 1.0.7
 - Fixed: saves made with Limit Changer could not be loaded ("CitizenManager tag mismatch", simulation stopped) when **More CitizenUnits** or **More PathUnits** was enabled at the same time. Those mods forced their own entry count when reading the save. Limit Changer now handles loading of citizen units and path units itself and keeps those mods from overriding the size. Existing saves load correctly again.
