@@ -85,7 +85,19 @@ namespace LimityBezGranic
             var magazyn = Singleton<SimulationManager>.instance.m_serializableDataStorage;
             byte[] bajty;
             lock (magazyn)
+            {
                 if (!magazyn.TryGetValue(KluczEml, out bajty) || bajty == null) return;
+                // Gra przenosi nieznane bloki danych do kolejnych zapisów – blok EML zostawał w zapisie na zawsze.
+                // Usuwamy go: przy następnym zapisie propy są już w naszej tablicy.
+                magazyn.Remove(KluczEml);
+            }
+            // Zapis zrobiony już przez Limit Changer (propy w naszej tablicy) – stary blok EML jest nieaktualny. Wczytanie go
+            // ponownie nadpisywało prefaby propów starą tabelą EML (propy „rozrzucone” po mapie) i dublowało propy.
+            if (zapis != Vanilla)
+            {
+                Log.Info("Propy: pominięto stary blok Extended Managers Library (zapis ma już propy Limit Changera) – usunięty z zapisu.");
+                return;
+            }
             DaneEml.Wynik = null;
             using (var strumien = new MemoryStream(bajty))
                 DataSerializer.Deserialize<DaneEml>(strumien, DataSerializer.Mode.Memory, _ => typeof(DaneEml));

@@ -99,9 +99,12 @@ namespace LimityBezGranic
 
         private static bool Sprawdz(string nazwa, string[] zestawy)
         {
+            // Pełny tryb: łatka przerabia WSZYSTKIE mody na nowe rozmiary (TM:PE, Node Controller, HideCrosswalks…). Zostawienie
+            // tablic gry na starym rozmiarze psuło przerobione mody („Array index is out of range” w TM:PE CalculateCorners,
+            // PrioritySignsTool, KianCommons NetUtil.ToSegment), więc w pełnym trybie nic nie blokuje limitu.
+            if (Gra.Przerobiona) return true;
             foreach (string zestaw in zestawy)
-                // TM:PE w pełnym trybie: łatka powiększa też jego tablice (PrzerobkaModu.StaleZnanychModow) – limit działa.
-                if (!(Gra.Przerobiona && zestaw == "TrafficManager") && Latki.WlaczonyZestaw(zestaw))
+                if (Latki.WlaczonyZestaw(zestaw))
                 {
                     string uwaga = Jezyk.T("uwaga_mod", Jezyk.T(nazwa), zestaw);
                     if (!Uwagi.Contains(uwaga)) Uwagi.Add(uwaga);
