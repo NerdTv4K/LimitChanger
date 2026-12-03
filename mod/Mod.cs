@@ -77,6 +77,7 @@ namespace LimityBezGranic
         public override void OnCreated(ILoading loading)
         {
             Latki.PowiekszTablice();
+            ZgodnoscTmpe.Dopasuj();
         }
 
         public override void OnLevelLoaded(LoadMode mode)
