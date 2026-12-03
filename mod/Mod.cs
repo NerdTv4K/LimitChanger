@@ -15,6 +15,7 @@ namespace LimityBezGranic
         public void OnEnabled()
         {
             Debug.Log("[Limity Bez Granic] Włączono moda. Pełny tryb: " + (Gra.Przerobiona ? "aktywny" : Zgoda.Udzielona ? "włączony, aktywny po ponownym uruchomieniu" : "wyłączony"));
+            JezykGry.Pilnuj();
             Powitanie.PokazWMenu();
             Zgoda.PytajWMenu();
             HarmonyHelper.DoOnHarmonyReady(() =>

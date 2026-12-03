@@ -7,6 +7,7 @@ ew ulong[512]…) are now resized generically in every mod.
 - Fixed: **Adaptive Networks** "Assertion failed: expected 1048576 > 4294967295 | LaneBuffer.Length > n" when loading. Adaptive Networks data saved with the old sizes (36,864 segments) is detected and read correctly.
 - Fixed: **Real Time** failed to start after loading a city ("RealTime.dll has caused an error", ArrayTypeMismatchException in RealTimeBuildingAI).
 - TM:PE: the same bitmap fix is now applied by the patcher as well.
+- Fixed: some mods (e.g. Network Skins via ImageOverlayRenewal) create the game's LocaleManager before settings are loaded, so the game started in English. Limit Changer now restores the language chosen in Options.
 ## 1.0.9
 - Fixed: remaining **TM:PE** "Array index is out of range" errors after unpausing and while building roads. TM:PE keeps some tables as auto-properties and caches the path-unit array in its path-finding threads; Limit Changer now resizes those as well (vehicles, road/node update bitmaps, path units) and re-syncs TM:PE's path-finding with the raised path limit.
 - Fixed: "Traffic Manager detected an error while loading saved data" (GeometryManager / RoutingManager tables had the old segment and node sizes).
