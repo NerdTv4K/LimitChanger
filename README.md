@@ -54,4 +54,6 @@ Please open an issue here or comment on the Workshop page and include:
 
 Limit Changer is and will stay completely free. If you like it and want to support further development:
 
-[![Donate via Tipply](https://i.imgur.com/8OtY6Ub.png)](https://tipply.pl/@NerdowniaTV)
+[![Buy Me a Coffee](assets/bmc_srodek.png)](https://buymeacoffee.com/NerdTV) (card, Apple/Google Pay)
+
+[![Donate via Tipply](https://i.imgur.com/8OtY6Ub.png)](https://tipply.pl/@NerdowniaTV) (BLIK, Polish bank transfer)
