@@ -1,5 +1,8 @@
 # Changelog – Limit Changer
 
+## 1.0.13
+- Steam Cloud: saving a big city to the cloud failed with "An error occurred while packaging to the save file" (local saves worked). Cause: the game writes the whole city data to Steam Cloud in one CloudStream write (one WriteStreamWrite call), and Steam rejects a single write larger than about 100 MB; with raised limits a big city's save exceeds that. Fix: a Harmony prefix on CloudStream.WriteInternal splits writes above 32 MB into 32 MB parts. Verified in game: 150 MB written through CloudStream and read back with the correct size.
+
 ## 1.0.12
 - Full mode + TM:PE: roads with an ID above 65,535 were not processed by TM:PE (GeometryManager rebuilt the segment ID from its updated-segments bitmap into a ushort) - new roads got speed limit 0, no lane arrows and speed limits could not be changed. The patcher now widens such bitmap-index variables to uint in every mod (1 place in TM:PE, 4 in Adaptive Roads).
 - Verified with an automated in-game TM:PE test on a 1.3M city (speed limits, lane arrows, lane connections, priority signs, junction restrictions, traffic lights, parking, vehicle restrictions; old and new roads).

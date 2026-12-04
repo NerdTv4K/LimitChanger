@@ -104,6 +104,7 @@ namespace LimityBezGranic
             Drzewa.Zastosuj();
             Siatka.Zastosuj();
             Propy.Zastosuj();
+            ZapisDoChmury.Zastosuj();
             ZalozTranspilery();
             Harmony.Patch(AccessTools.Method(typeof(LoadingManager), "LoadLevelComplete"),
                 prefix: new HarmonyMethod(typeof(Latki), nameof(PoWczytaniu)));
