@@ -495,7 +495,58 @@ public static class PrzerobkaModu
     public static int StaleZnanychModow(ModuleDefinition mod, List<string> raport)
     {
         if (mod.Assembly?.Name.Name?.StartsWith("LimityBezGranic") == true || mod.Assembly?.Name.Name?.StartsWith("Watki") == true) return 0;
-        return MapyBitowe(mod, raport) + StaleZnanychModowBezMap(mod, raport);
+        return MapyBitowe(mod, raport) + NumeryZMapBitowych(mod, raport) + StaleZnanychModowBezMap(mod, raport);
+    }
+
+    // Numer obiektu odtwarzany z mapy bitowej: ushort id = (ushort)((j << 6) | k)  (albo j * 64 + k).
+    // Mapy bitowe są już powiększone (MapyBitowe / dopasowanie w modzie), więc numer bywa > 65535 – zmienna ushort
+    // obcinała go (TM:PE GeometryManager: zmienione odcinki > 65535 trafiały na zły odcinek → nowe drogi bez prędkości,
+    // strzałek i tras). Poszerzamy taką zmienną do uint i usuwamy przycięcie; dla numerów < 65536 nic się nie zmienia.
+    private static int NumeryZMapBitowych(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+            {
+                var poszerz = new HashSet<Mono.Cecil.Cil.VariableDefinition>();
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.OpCode.Code != Mono.Cecil.Cil.Code.Conv_U2) continue;
+                    var zm = ZmiennaSt(i.Next, m);
+                    if (zm == null || zm.VariableType.MetadataType != MetadataType.UInt16) continue;
+                    var p = i.Previous;
+                    if (p == null || (p.OpCode.Code != Mono.Cecil.Cil.Code.Or && p.OpCode.Code != Mono.Cecil.Cil.Code.Add)) continue;
+                    var q = p.Previous;
+                    for (int k = 0; k < 6 && q != null; k++, q = q.Previous)
+                        if ((q.OpCode.Code == Mono.Cecil.Cil.Code.Shl && Stala(q.Previous) == 6) || (q.OpCode.Code == Mono.Cecil.Cil.Code.Mul && Stala(q.Previous) == 64))
+                        { poszerz.Add(zm); break; }
+                }
+                if (poszerz.Count == 0) continue;
+                foreach (var i in m.Body.Instructions)
+                    if ((i.OpCode.Code == Mono.Cecil.Cil.Code.Ldloca || i.OpCode.Code == Mono.Cecil.Cil.Code.Ldloca_S) && i.Operand is Mono.Cecil.Cil.VariableDefinition va) poszerz.Remove(va);
+                foreach (var zm in poszerz)
+                {
+                    zm.VariableType = mod.TypeSystem.UInt32;
+                    foreach (var i in m.Body.Instructions)
+                        if ((i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_U2 || i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_I2) && ZmiennaSt(i.Next, m) == zm)
+                        { i.OpCode = Mono.Cecil.Cil.OpCodes.Nop; i.Operand = null; }
+                    ile++;
+                }
+            }
+        if (ile > 0) raport.Add("Numery z map bitowych ushort → uint: " + ile);
+        return ile;
+    }
+
+    private static int Stala(Mono.Cecil.Cil.Instruction i)
+    {
+        if (i == null) return int.MinValue;
+        switch (i.OpCode.Code)
+        {
+            case Mono.Cecil.Cil.Code.Ldc_I4_6: return 6;
+            case Mono.Cecil.Cil.Code.Ldc_I4_S: return (sbyte)i.Operand;
+            case Mono.Cecil.Cil.Code.Ldc_I4: return (int)i.Operand;
+        }
+        return int.MinValue;
     }
 
     private static int StaleZnanychModowBezMap(ModuleDefinition mod, List<string> raport)

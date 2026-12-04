@@ -1,5 +1,9 @@
 # Changelog – Limit Changer
 
+## 1.0.12
+- Full mode + TM:PE: roads with an ID above 65,535 were not processed by TM:PE (GeometryManager rebuilt the segment ID from its updated-segments bitmap into a ushort) - new roads got speed limit 0, no lane arrows and speed limits could not be changed. The patcher now widens such bitmap-index variables to uint in every mod (1 place in TM:PE, 4 in Adaptive Roads).
+- Verified with an automated in-game TM:PE test on a 1.3M city (speed limits, lane arrows, lane connections, priority signs, junction restrictions, traffic lights, parking, vehicle restrictions; old and new roads).
+
 ## 1.0.11
 - Full mode: segments and nodes always use the raised limit, also with Node Controller Renewal / Stops & Stations (fixes 'Array index is out of range' in TM:PE CalculateCorners / PrioritySignsTool and Hide Crosswalks).
 - Old Extended Managers Library prop data is read only once and removed from the save (it was re-read on every load, changing prop types and duplicating props).
