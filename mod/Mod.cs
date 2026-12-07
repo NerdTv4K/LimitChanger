@@ -28,6 +28,41 @@ namespace LimityBezGranic
         // Opcje moda: przełącznik pełnego trybu (łatka gry + podmiana DLL modów).
         public void OnSettingsUI(UIHelperBase helper)
         {
+            try { OpcjeNerdTV(helper); return; }
+            catch (System.Exception e) { Log.Blad("opcje NerdTV – zwykłe opcje gry: " + e); }
+            OpcjeGry(helper);
+        }
+
+        // Strona opcji w zielonym stylu NerdTV (_ModWspolne\WspolneOpcje.cs), układ liczony ręcznie.
+        private static void OpcjeNerdTV(UIHelperBase helper)
+        {
+            var s = new NerdTVWspolne.StronaOpcji(helper);
+            s.Grupa("Limit Changer");
+            var opcjeJezyka = (string[])Jezyk.Nazwy.Clone();
+            opcjeJezyka[0] = Jezyk.T("opcje_jezyk_auto");
+            s.Wybor(Jezyk.T("opcje_jezyk"), opcjeJezyka, System.Math.Max(0, System.Array.IndexOf(Jezyk.Kody, Jezyk.Wybrany)), i =>
+            {
+                Jezyk.Wybrany = Jezyk.Kody[i];
+                OknoLimitow.Zamknij(); // okno zbuduje się na nowo w nowym języku
+            });
+            s.Opis(Jezyk.T("opcje_okno"), false);
+
+            s.Grupa(Jezyk.T("opcje_grupa"));
+            string stan = Gra.Przerobiona ? Jezyk.T("stan_aktywny") : Zgoda.Udzielona ? Jezyk.T("stan_po_restarcie") : Jezyk.T("stan_wylaczony");
+            s.Checkbox(Jezyk.T("opcje_pelny"), Zgoda.Udzielona, v => Zgoda.Udzielona = v);
+            s.Opis(Jezyk.T("opcje_stan", stan));
+
+            // Ta sama informacja co w oknie powitalnym – zawsze widoczna w opcjach moda.
+            s.Grupa(Jezyk.T("powitanie_tytul"));
+            foreach (var klucz in new[] { "powitanie_1", "powitanie_2", "powitanie_3" })
+                s.Tekst(Jezyk.T(klucz), klucz == "powitanie_3");
+            s.Przycisk("Discord – https://discord.gg/hbre7TtP", () => Application.OpenURL("https://discord.gg/hbre7TtP"));
+            s.Zakoncz();
+        }
+
+        // Zapasowe zwykłe opcje gry – gdy strona NerdTV się nie zbuduje.
+        private static void OpcjeGry(UIHelperBase helper)
+        {
             var ogolne = helper.AddGroup("Limit Changer");
             var opcjeJezyka = (string[])Jezyk.Nazwy.Clone();
             opcjeJezyka[0] = Jezyk.T("opcje_jezyk_auto");
@@ -88,6 +123,7 @@ namespace LimityBezGranic
             try { ZgodnoscAn.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Networks: " + e.Message); }
             try { ZgodnoscRealTime.Zastosuj(); } catch (System.Exception e) { Log.Blad("Real Time: " + e.Message); }
             try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
+            try { Linie.ZgodnoscModow(); } catch (System.Exception e) { Log.Blad("Linie transportu – zgodność modów: " + e.Message); }
         }
 
         public override void OnLevelLoaded(LoadMode mode)

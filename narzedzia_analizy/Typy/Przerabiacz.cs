@@ -4,6 +4,23 @@ using System.Linq;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
+// Usunięcie przycięcia do 16 bitów przy poszerzaniu numeru na uint. Zamiast nop: conv.u4 / conv.i4 – dla int32 bez zmian
+// wartości, a gdy na stosie jest float/long (np. TM:PE: new KmphValue((ushort)(speed*…))), nadal jest poprawna konwersja.
+// Sam nop zostawiał float jako argument uint → InvalidProgramException (pusty panel limitów prędkości TM:PE).
+public static class Rzutowanie16
+{
+    public static void Usun(Instruction i)
+    {
+        switch (i.OpCode.Code)
+        {
+            case Code.Conv_U2: case Code.Conv_Ovf_U2: case Code.Conv_Ovf_U2_Un: i.OpCode = OpCodes.Conv_U4; break;
+            case Code.Conv_I2: case Code.Conv_Ovf_I2: case Code.Conv_Ovf_I2_Un: i.OpCode = OpCodes.Conv_I4; break;
+            default: i.OpCode = OpCodes.Nop; break;
+        }
+        i.Operand = null;
+    }
+}
+
 // Poszerza numer obiektu z ushort na uint na podstawie AnalizaId:
 // typy pól/parametrów/zmiennych/zwrotów, tablice ushort[] → uint[], rzutowania conv.u2, dostępy do tablic i adresów,
 // Array16<T> → Array32<T> dla typu elementu. Wszystkie decyzje zapadają PRZED zmianami (klucze miejsc zależą od sygnatur).
@@ -221,7 +238,7 @@ public sealed class PrzerabiaczId
             foreach (var r in kv.Value)
                 if (kv.Key.FieldType.FullName != starePol[kv.Key] && r.FieldType.FullName == starePol[kv.Key]) r.FieldType = kv.Key.FieldType;
         if (kolekcje.Count > 0) PoprawOperandyTypow(metody.Where(x => x.HasBody));
-        foreach (var i in nopy) { i.OpCode = OpCodes.Nop; i.Operand = null; }
+        foreach (var i in nopy) Rzutowanie16.Usun(i);
         foreach (var i in pudelka) i.Operand = u32;
         if (pudelka.Count > 0) Raport.Add("box/unbox numerów → uint32: " + pudelka.Count);
         foreach (var i in newarry) i.Operand = u32;

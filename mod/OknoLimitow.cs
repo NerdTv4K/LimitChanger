@@ -118,6 +118,7 @@ namespace LimityBezGranic
             y = Sekcja(Jezyk.T("sekcja_ruch"), y);
             y = Dodaj(Jezyk.T("pojazdy"), 16384, () => VehicleManager.instance.m_vehicleCount, () => VehicleManager.instance.m_vehicles.m_size, y);
             y = Dodaj(Jezyk.T("zaparkowane"), 32768, () => VehicleManager.instance.m_parkedCount, () => VehicleManager.instance.m_parkedVehicles.m_size, y);
+            y = Dodaj(Jezyk.T("linie"), 256, () => TransportManager.instance.m_lineCount, () => TransportManager.instance.m_lines.m_size, y);
             y = Dodaj(Jezyk.T("sciezki"), 262144, () => PathManager.instance.m_pathUnitCount, () => PathManager.instance.m_pathUnits.m_size, y);
 
             y = Sekcja(Jezyk.T("sekcja_zabudowa"), y);

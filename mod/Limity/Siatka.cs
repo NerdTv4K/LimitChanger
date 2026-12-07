@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
 using ColossalFramework;
 using HarmonyLib;
 using UnityEngine;
@@ -38,7 +40,62 @@ namespace LimityBezGranic
                         Log.Blad(nazwa + ": zapis ma " + r + " miejsc i numery 24-bitowe – do jego odczytu potrzebna jest łatka PatchLoadera (LimityBezGranic.Patch).");
                     return r;
                 }
+            if ((nazwa == "Odcinki" || nazwa == "Wezly") && WczytanoMnc) return RozmiarMnc;
             return vanilla;
+        }
+
+        // More Network Capacity / More Nodes/Segments (Workshop 3818403598): zapis z jego znacznikiem ma węzły i odcinki
+        // w 65 024 miejscach, a prąd i woda – dane dla 65 024 węzłów (gra czyta tylko 32 768, więc strumień by się rozjechał).
+        // Czytamy je w tych rozmiarach, żeby gracz mógł zastąpić tamten mod naszym. Przy zapisie znacznik usuwamy –
+        // dalej miasto jest w formacie Limit Changera.
+        internal const string ZnacznikMnc = "User/MoreNetworkCapacity/64K-v1";
+        internal const uint RozmiarMnc = 65024u;
+        internal static bool WczytanoMnc;   // ustawiane przed odczytem sieci; zostaje do końca wczytywania (Adaptive Networks)
+        public static int WezlyPradWody() => WczytanoMnc ? (int)RozmiarMnc : (int)VanillaWezly;
+
+        private static void PrzedPradem()
+        {
+            WczytanoMnc = Latki.Znacznik(ZnacznikMnc);
+            if (!WczytanoMnc) return;
+            var em = Singleton<ElectricityManager>.instance;
+            if (em.m_nodeGroups.Length < (int)RozmiarMnc) em.m_nodeGroups = Tablice.Powieksz(em.m_nodeGroups, (int)RozmiarMnc, ushort.MaxValue);
+        }
+
+        private static void PrzedWoda()
+        {
+            WczytanoMnc = Latki.Znacznik(ZnacznikMnc);
+            if (!WczytanoMnc) return;
+            var wm = Singleton<WaterManager>.instance;
+            if (wm.m_nodeData.Length < (int)RozmiarMnc) wm.m_nodeData = Tablice.Powieksz(wm.m_nodeData, (int)RozmiarMnc, default(WaterManager.Node));
+        }
+
+        // W Deserialize prądu i wody każde 32 768 to liczba węzłów – zamieniamy na rozmiar z czytanego zapisu.
+        private static IEnumerable<CodeInstruction> WezlyMnc(IEnumerable<CodeInstruction> kod, MethodBase original)
+        {
+            var wolaj = AccessTools.Method(typeof(Siatka), nameof(WezlyPradWody));
+            int ile = 0;
+            foreach (var k in kod)
+            {
+                if ((k.opcode == OpCodes.Ldc_I4 || k.opcode == OpCodes.Ldc_I4_S) && k.operand is int v && v == (int)VanillaWezly)
+                {
+                    var nowa = new CodeInstruction(OpCodes.Call, wolaj);
+                    nowa.labels.AddRange(k.labels); nowa.blocks.AddRange(k.blocks);
+                    ile++;
+                    yield return nowa;
+                }
+                else yield return k;
+            }
+            Log.Info("More Network Capacity: odczyt " + original.DeclaringType.Name + "." + original.Name + " – miejsc z liczbą węzłów: " + ile + ".");
+        }
+
+        private static void ZalozOdczytMnc()
+        {
+            if (Latki.TrybTestu) return;
+            var tr = new HarmonyMethod(typeof(Siatka), nameof(WezlyMnc));
+            Latki.Harmony.Patch(AccessTools.Method(typeof(ElectricityManager.Data), "Deserialize"),
+                prefix: new HarmonyMethod(typeof(Siatka), nameof(PrzedPradem)), transpiler: tr);
+            Latki.Harmony.Patch(AccessTools.Method(typeof(WaterManager.Data), "Deserialize"),
+                prefix: new HarmonyMethod(typeof(Siatka), nameof(PrzedWoda)), transpiler: tr);
         }
 
         internal static bool Budynki, Odcinki, Wezly, Bloki;
@@ -72,6 +129,7 @@ namespace LimityBezGranic
             Latki.Zaloz(typeof(NetManager.Data), "Deserialize", typeof(Siatka), nameof(PrzedSiecia), nameof(PoSieci));
             Latki.Zaloz(typeof(ZoneManager.Data), "Deserialize", typeof(Siatka), nameof(PrzedBlokami), nameof(PoBlokach));
             Latki.Zaloz(typeof(LoadingManager), "LoadLevelComplete", typeof(Siatka), nameof(UstawZnaczniki), null);
+            try { ZalozOdczytMnc(); } catch (Exception e) { Log.Blad("More Network Capacity (odczyt prądu/wody): " + e.Message); }
             if (Wezly)
             {
                 Latki.Zaloz(typeof(ElectricityManager.Data), "Deserialize", typeof(Siatka), null, nameof(PoPradzie));
@@ -173,6 +231,9 @@ namespace LimityBezGranic
 
         private static void StaleBlokow()
         {
+            // Bloki stref symulowane w 1024 porcjach po 48 (= 49 152). Bez podmiany bloki o numerach ≥ 49 152
+            // (strefy przy nowych drogach w dużym mieście) nigdy nie dostają SimulationStep → nic na nich nie rośnie.
+            Latki.Zamien("ZoneManager.SimulationStepImpl", Gdzie.Mnozenie, 48, (int)(Maks >> 10));
             Latki.Zamien("ZoneManager.CheckLimits", Gdzie.Wszedzie, 48640, LimitOstrzezenia);
             Latki.Zamien("DistrictManager.SimulationStepImpl", Gdzie.Porownanie, 49152, (int)Maks);
         }
@@ -423,6 +484,8 @@ namespace LimityBezGranic
         {
             Gra.SprawdzZapis();
             var nm = Singleton<NetManager>.instance;
+            WczytanoMnc = Latki.Znacznik(ZnacznikMnc);
+            if (WczytanoMnc) Log.Info("More Network Capacity: zapis ze znacznikiem 64K – czytam sieć w rozmiarze " + RozmiarMnc + " i przenoszę do Limit Changera.");
             zapisOdcinki = RozmiarZapisu("Odcinki", VanillaOdcinki);
             zapisWezly = RozmiarZapisu("Wezly", VanillaWezly);
             if (nm.m_segments.m_size != zapisOdcinki) nm.m_segments = new Array16<NetSegment>(zapisOdcinki);
@@ -455,13 +518,13 @@ namespace LimityBezGranic
         private static void PoPradzie()
         {
             var g = Singleton<ElectricityManager>.instance.m_nodeGroups;
-            for (int i = (int)VanillaWezly; i < g.Length; i++) g[i] = ushort.MaxValue;
+            for (int i = WezlyPradWody(); i < g.Length; i++) g[i] = ushort.MaxValue;
         }
 
         private static void PoWodzie()
         {
             var d = Singleton<WaterManager>.instance.m_nodeData;
-            for (int i = (int)VanillaWezly; i < d.Length; i++) d[i] = default(WaterManager.Node);
+            for (int i = WezlyPradWody(); i < d.Length; i++) d[i] = default(WaterManager.Node);
         }
 
         // Znaczniki zapisu odpowiadają faktycznym rozmiarom tablic (gra zapisuje pełną długość tablic).
@@ -476,6 +539,8 @@ namespace LimityBezGranic
                 UstawRozmiar(dane.m_modOverride, "Odcinki", Singleton<NetManager>.instance.m_segments.m_size, VanillaOdcinki);
                 UstawRozmiar(dane.m_modOverride, "Wezly", Singleton<NetManager>.instance.m_nodes.m_size, VanillaWezly);
                 UstawRozmiar(dane.m_modOverride, "Bloki", Singleton<ZoneManager>.instance.m_blocks.m_size, VanillaBloki);
+                // Miasto z More Network Capacity zapisujemy już w formacie Limit Changera – jego znacznik nie może zostać.
+                if (dane.m_modOverride.Remove(ZnacznikMnc)) Log.Info("More Network Capacity: znacznik usunięty – miasto zapisze się w formacie Limit Changera.");
             }
             Gra.UstawZnacznik24();
         }

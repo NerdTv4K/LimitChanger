@@ -339,6 +339,17 @@ public static class PrzerobkaModu
         return null;
     }
 
+    // Licznik „x++ > stała” (post-inkrementacja): ldloc x; dup; ldc.i4.1; add; stloc x – porównywana jest stara wartość
+    // ze stosu. Tak wyglądają strażniki pętli, np. Transfer Manager CE: if (iLoopCount++ > NetManager.MAX_NODE_COUNT) break.
+    private static bool PoInkrementacji(Mono.Cecil.Cil.Instruction p, MethodDefinition m)
+    {
+        var zm = ZmiennaSt(p, m);
+        var add = p?.Previous;
+        if (zm == null || add == null || add.OpCode.Code != Mono.Cecil.Cil.Code.Add || Stala(add.Previous) != 1) return false;
+        var dup = add.Previous.Previous;
+        return dup != null && dup.OpCode.Code == Mono.Cecil.Cil.Code.Dup && ZmiennaLd(dup.Previous, m) == zm;
+    }
+
     // Czy metoda / jej klasa / cokolwiek, do czego się odwołuje, ma w nazwie słowo (np. „Node”).
     private static bool Kontekst(MethodDefinition m, string slowo)
     {
@@ -384,13 +395,21 @@ public static class PrzerobkaModu
                         string el = ((TypeReference)i.Next.Operand).Name, pole = PoleTablicy(i.Next) ?? "";
                         ok = s.Slowo == null || el.Contains(s.Slowo) || pole.Contains(s.Slowo);
                     }
+                    else if (nast == Mono.Cecil.Cil.Code.Newobj && i.Next.Operand is MethodReference ctor && ctor.DeclaringType.FullName == "System.Collections.BitArray")
+                    {
+                        // Mapa bitów „1 bit na obiekt”: new BitArray(NetManager.MAX_NODE_COUNT) (Transfer Manager CE,
+                        // PathDistance.m_visited). Za mała → ArgumentOutOfRangeException dla węzłów ≥ 32 768.
+                        string pole = i.Next.Next != null && (i.Next.Next.OpCode.Code == Mono.Cecil.Cil.Code.Stfld || i.Next.Next.OpCode.Code == Mono.Cecil.Cil.Code.Stsfld)
+                            ? ((FieldReference)i.Next.Next.Operand).Name : "";
+                        ok = s.Slowo == null || pole.Contains(s.Slowo) || Kontekst(m, s.Slowo);
+                    }
                     else if (Porownanie(nast.Value))
                     {
                         // Porównanie z numerem: przed stałą wczytana zmienna/argument liczbowy.
                         var p = i.Previous;
                         string kp = p?.OpCode.Code.ToString() ?? "";
                         bool liczba = p != null && (ZmiennaLd(p, m) != null || kp.StartsWith("Ldarg") || kp.StartsWith("Ldind") || kp == "Ldfld" || kp == "Ldsfld" || kp.StartsWith("Conv") ||
-                                                    (ZmiennaSt(p, m) != null && p.Previous?.OpCode.Code == Mono.Cecil.Cil.Code.Dup));
+                                                    (ZmiennaSt(p, m) != null && p.Previous?.OpCode.Code == Mono.Cecil.Cil.Code.Dup) || PoInkrementacji(p, m));
                         ok = liczba && (s.Slowo == null || Kontekst(m, s.Slowo));
                         var zm = ZmiennaLd(p, m);
                         if (ok && zm != null && zm.VariableType.MetadataType == MetadataType.UInt16 && s.Nowa > 65535) poszerz.Add(zm);
@@ -426,7 +445,7 @@ public static class PrzerobkaModu
                     // Przycięcie do 16 bitów przed zapisem (i++ na ushort) – zamiana na nop (zachowuje cele skoków).
                     foreach (var i in m.Body.Instructions)
                         if ((i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_U2 || i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_I2) && ZmiennaSt(i.Next, m) == zm)
-                        { i.OpCode = Mono.Cecil.Cil.OpCodes.Nop; i.Operand = null; }
+                        Rzutowanie16.Usun(i);
                     petli++;
                 }
             }
@@ -529,7 +548,7 @@ public static class PrzerobkaModu
                     zm.VariableType = mod.TypeSystem.UInt32;
                     foreach (var i in m.Body.Instructions)
                         if ((i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_U2 || i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_I2) && ZmiennaSt(i.Next, m) == zm)
-                        { i.OpCode = Mono.Cecil.Cil.OpCodes.Nop; i.Operand = null; }
+                        Rzutowanie16.Usun(i);
                     ile++;
                 }
             }
@@ -542,6 +561,7 @@ public static class PrzerobkaModu
         if (i == null) return int.MinValue;
         switch (i.OpCode.Code)
         {
+            case Mono.Cecil.Cil.Code.Ldc_I4_1: return 1;
             case Mono.Cecil.Cil.Code.Ldc_I4_6: return 6;
             case Mono.Cecil.Cil.Code.Ldc_I4_S: return (sbyte)i.Operand;
             case Mono.Cecil.Cil.Code.Ldc_I4: return (int)i.Operand;

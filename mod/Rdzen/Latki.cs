@@ -105,6 +105,7 @@ namespace LimityBezGranic
             Siatka.Zastosuj();
             Propy.Zastosuj();
             ZapisDoChmury.Zastosuj();
+            Linie.Zastosuj();
             ZalozTranspilery();
             Harmony.Patch(AccessTools.Method(typeof(LoadingManager), "LoadLevelComplete"),
                 prefix: new HarmonyMethod(typeof(Latki), nameof(PoWczytaniu)));
@@ -121,6 +122,7 @@ namespace LimityBezGranic
             DuzeLimity.PowiekszWszystko();
             if (Drzewa.Aktywny && Singleton<TreeManager>.exists) Drzewa.Powieksz();
             Siatka.PowiekszWszystko();
+            Linie.Powieksz();
         }
 
         internal static void Cofnij()
@@ -282,12 +284,18 @@ namespace LimityBezGranic
             var trafienia = new int[r.Count];
             for (int i = 0; i < lista.Count; i++)
             {
-                if (lista[i].opcode != OpCodes.Ldc_I4 || !(lista[i].operand is int wartosc)) continue;
+                // Pełne ldc.i4 albo krótkie ldc.i4.s (stałe -128..127, np. 48 bloków stref na klatkę).
+                int wartosc;
+                if (lista[i].opcode == OpCodes.Ldc_I4 && lista[i].operand is int w4) wartosc = w4;
+                else if (lista[i].opcode == OpCodes.Ldc_I4_S && lista[i].operand is sbyte w1) wartosc = w1;
+                else if (lista[i].opcode == OpCodes.Ldc_I4_S && lista[i].operand is byte w1b) wartosc = (sbyte)w1b;
+                else continue;
                 OpCode nastepny = i + 1 < lista.Count ? lista[i + 1].opcode : OpCodes.Nop;
                 OpCode poprzedni = i > 0 ? lista[i - 1].opcode : OpCodes.Nop;
                 for (int k = 0; k < r.Count; k++)
                     if (r[k].Skad == wartosc && Pasuje(r[k].Gdzie, poprzedni, nastepny))
                     {
+                        lista[i].opcode = OpCodes.Ldc_I4;
                         lista[i].operand = r[k].Dokad;
                         trafienia[k]++;
                         break;

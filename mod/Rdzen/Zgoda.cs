@@ -59,14 +59,25 @@ namespace LimityBezGranic
                 string plik = linia.Substring(0, k), skrot = linia.Substring(k + 1), kopia = plik + ".lbg_oryginal";
                 try
                 {
-                    if (File.Exists(plik) && File.Exists(kopia) && Skrot(File.ReadAllBytes(plik)) == skrot) File.Copy(kopia, plik, true);
-                    if (File.Exists(kopia)) File.Delete(kopia);
-                    ile++;
+                    // Kopię kasujemy tylko po przywróceniu albo gdy plik to już nowa wersja ze Steama (błąd 1.0.15: kopia
+                    // znikała zawsze, a przy niezgodnym skrócie przerobiony DLL zostawał i oryginał przepadał).
+                    if (!File.Exists(kopia)) continue;
+                    if (!File.Exists(plik) || NaszaPrzerobka(plik, kopia, skrot)) { File.Copy(kopia, plik, true); ile++; }
+                    else Log.Info("Przywracanie: " + plik + " to już inna wersja (aktualizacja ze Steama) – zostaje");
+                    File.Delete(kopia);
                 }
                 catch (Exception e) { zostaja.Add(linia); Log.Blad("Przywracanie " + plik + ": " + e.Message); }
             }
             try { if (zostaja.Count == 0) File.Delete(spis); else File.WriteAllLines(spis, zostaja.ToArray()); } catch { }
             Log.Info("Przywrócono oryginalne DLL modów: " + ile + (zostaja.Count > 0 ? ", nie udało się: " + zostaja.Count : ""));
+        }
+
+        // Jak w łatce: skrót ze spisu, a gdy się nie zgadza – czas zapisu (przeróbka powstaje sekundy po kopii).
+        private static bool NaszaPrzerobka(string plik, string kopia, string skrot)
+        {
+            if (Skrot(File.ReadAllBytes(plik)) == skrot) return true;
+            var roznica = File.GetLastWriteTimeUtc(plik) - File.GetLastWriteTimeUtc(kopia);
+            return roznica >= TimeSpan.FromSeconds(-5) && roznica <= TimeSpan.FromMinutes(2);
         }
 
         private static string Skrot(byte[] b)

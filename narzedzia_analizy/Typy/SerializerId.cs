@@ -26,7 +26,7 @@ public static class SerializerId
             if (!a.ZrodlaZapisow.TryGetValue(zapis, out var zr)) return;
             foreach (var c in zr)
                 if (c.OpCode.Code == Code.Conv_U2 || c.OpCode.Code == Code.Conv_I2 || c.OpCode.Code == Code.Conv_Ovf_U2 || c.OpCode.Code == Code.Conv_Ovf_U2_Un)
-                { c.OpCode = OpCodes.Nop; c.Operand = null; }
+                Rzutowanie16.Usun(c);
         }
 
         foreach (var m in AnalizaId.Wszystkie(mod.Types).SelectMany(t => t.Methods).Where(x => x.HasBody))

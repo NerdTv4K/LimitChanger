@@ -48,6 +48,13 @@ public static class Postacie
         p.ZamienStala("CitizenManager", "Awake", 1024, Limit / 64, c => c == Code.Newarr);
         p.ZamienStala("CitizenManager", "SimulationStepImpl", 4096, Limit / 16, c => c == Code.Mul);
         p.ZamienStala("CitizenManager", "UpdateData", 65536, Limit);
+        // Faza klatki postaci przy rysowaniu i wygładzaniu ruchu: (id << 4) / 65536 = numer porcji symulacji (0–15),
+        // w której postać jest liczona. Po zmianie porcji na Limit / 16 symulacja liczy postać id w porcji id / 16 384,
+        // a rysowanie zakładało id / 4 096 – interpolacja zaczynała się od nowa w złej klatce i pieszy „cofał się”.
+        foreach (var m in new[] { "RenderInstance", "RenderOverlay", "GetSmoothPosition", "RayCast" })
+            p.ZamienStala("CitizenInstance", m, 65536, Limit, c => c == Code.Div_Un);
+        // Rowerzysta: klatka pojazdu liczona z numeru postaci, która nim jedzie.
+        p.ZamienStala("Vehicle", "GetTargetFrame", 65536, Limit, c => c == Code.Div_Un);
     }
 
     // Pełna analiza gry (dwa przebiegi – klasy z pierwszego uzupełniają drugi).

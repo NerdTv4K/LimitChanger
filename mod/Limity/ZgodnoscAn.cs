@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using HarmonyLib;
@@ -8,7 +9,8 @@ namespace LimityBezGranic
     // Adaptive Networks zapisuje dane dla KAŻDEGO odcinka, końca odcinka i węzła (bez liczby elementów). Zapisy zrobione
     // przy starych rozmiarach (36 864 / 73 728 / 32 768 – AN bez przeróbki) przerobiony AN czytał jako 262 144 / 524 288 /
     // 262 144 → odczyt się rozjeżdżał („Assertion failed: expected 1048576 > 4294967295 | LaneBuffer.Length > n”) i dane AN
-    // przepadały. Tu rozpoznajemy format po położeniu liczby pasów w strumieniu i czytamy stary format w stare rozmiary.
+    // przepadały. Tu rozpoznajemy format po położeniu liczby pasów w strumieniu i czytamy go w rozmiar, w jakim go zapisano.
+    // To samo dla miast z More Network Capacity (65 024 / 130 048 / 65 024).
     internal static class ZgodnoscAn
     {
         private const int StareOdcinki = 36864, StareKonce = 73728, StareWezly = 32768;
@@ -16,7 +18,7 @@ namespace LimityBezGranic
 
         internal static void Zastosuj()
         {
-            if (zalozone || !Gra.Przerobiona) return;
+            if (zalozone) return;
             Assembly an = null;
             foreach (var z in AppDomain.CurrentDomain.GetAssemblies())
                 if (z.GetName().Name == "AdaptiveRoads") { an = z; break; }
@@ -25,7 +27,7 @@ namespace LimityBezGranic
             if (metoda == null) return;
             zalozone = true;
             Latki.Harmony.Patch(metoda, prefix: new HarmonyMethod(typeof(ZgodnoscAn), nameof(Przed)), postfix: new HarmonyMethod(typeof(ZgodnoscAn), nameof(Po)));
-            Log.Info("Adaptive Networks: odczyt zapisów ze starymi rozmiarami włączony.");
+            Log.Info("Adaptive Networks: odczyt zapisów w innych rozmiarach włączony.");
         }
 
         private sealed class Stan { public FieldInfo[] Pola; public Array[] Duze; public Array[] Male; }
@@ -50,6 +52,10 @@ namespace LimityBezGranic
             finally { st.Position = stara; }
         }
 
+        // Rozmiary (odcinki, końce odcinków, węzły), w jakich inne wersje zapisały dane AN.
+        private static readonly int[] RozmiaryStare = { StareOdcinki, StareKonce, StareWezly };
+        private static readonly int[] RozmiaryMnc = { (int)Siatka.RozmiarMnc, 2 * (int)Siatka.RozmiarMnc, (int)Siatka.RozmiarMnc };
+
         private static void Przed(object __instance, object s, ref object __state)
         {
             try
@@ -60,7 +66,11 @@ namespace LimityBezGranic
                 var wez = Tablica(__instance, "NodeBuffer", out var pWez);
                 var pasy = Tablica(__instance, "LaneBuffer", out _);
                 if (st == null || odc == null || kon == null || wez == null || pasy == null) return;
-                if (odc.Length <= StareOdcinki) return; // AN bez przeróbki – nic do zrobienia
+                // Kandydaci: zapis z More Network Capacity oraz – przy przerobionym AN – stary rozmiar gry.
+                var kandydaci = new List<int[]>();
+                if (Siatka.WczytanoMnc && odc.Length != RozmiaryMnc[0]) kandydaci.Add(RozmiaryMnc);
+                if (Gra.Przerobiona && odc.Length > StareOdcinki) kandydaci.Add(RozmiaryStare);
+                if (kandydaci.Count == 0) return;
                 long p0 = st.Position;
                 // Rozmiar końca odcinka: 4 bajty (flagi) lub 8 (flagi + kąt) – zależnie od wersji zapisu; sprawdzamy oba.
                 int[] rozmiary = { 8, 4 };
@@ -76,25 +86,26 @@ namespace LimityBezGranic
                 foreach (int koniec in rozmiary)
                 {
                     long nowy = p0 + 4L * odc.Length + (long)koniec * kon.Length + 4L * wez.Length;
-                    long stary = p0 + 4L * StareOdcinki + (long)koniec * StareKonce + 4L * StareWezly;
-                    uint? nN = Liczba(st, nowy), nS = Liczba(st, stary);
-                    bool okNowy = nN.HasValue && nN.Value < pasy.Length;
-                    bool okStary = nS.HasValue && nS.Value < pasy.Length;
-                    if (okNowy) return; // zapis w nowym formacie
-                    if (!okStary) continue;
-                    var stan = new Stan { Pola = new[] { pOdc, pKon, pWez }, Duze = new[] { odc, kon, wez } };
-                    stan.Male = new Array[3];
-                    int[] stare = { StareOdcinki, StareKonce, StareWezly };
-                    for (int k = 0; k < 3; k++)
+                    uint? nN = Liczba(st, nowy);
+                    if (nN.HasValue && nN.Value < pasy.Length) return; // zapis w obecnym rozmiarze
+                    foreach (var r in kandydaci)
                     {
-                        stan.Male[k] = Array.CreateInstance(stan.Duze[k].GetType().GetElementType(), stare[k]);
-                        Array.Copy(stan.Duze[k], stan.Male[k], stare[k]);
-                        stan.Pola[k].SetValue(__instance, stan.Male[k]);
+                        long poz = p0 + 4L * r[0] + (long)koniec * r[1] + 4L * r[2];
+                        uint? n = Liczba(st, poz);
+                        if (!n.HasValue || n.Value >= pasy.Length) continue;
+                        var stan = new Stan { Pola = new[] { pOdc, pKon, pWez }, Duze = new[] { odc, kon, wez }, Male = new Array[3] };
+                        for (int k = 0; k < 3; k++)
+                        {
+                            stan.Male[k] = Array.CreateInstance(stan.Duze[k].GetType().GetElementType(), r[k]);
+                            Array.Copy(stan.Duze[k], stan.Male[k], Math.Min(r[k], stan.Duze[k].Length));
+                            stan.Pola[k].SetValue(__instance, stan.Male[k]);
+                        }
+                        __state = stan;
+                        Log.Info("Adaptive Networks: zapis w rozmiarze " + r[0] + " odcinków / " + r[2] + " węzłów – wczytuję go w ten rozmiar i przenoszę.");
+                        return;
                     }
-                    __state = stan;
-                    Log.Info("Adaptive Networks: zapis w starym rozmiarze (36 864 odcinków) – wczytuję go w stary rozmiar i przenoszę.");
-                    return;
                 }
+                if (Siatka.WczytanoMnc) Log.Blad("Adaptive Networks: nie rozpoznano rozmiaru danych w zapisie z More Network Capacity.");
             }
             catch (Exception e) { Log.Blad("Adaptive Networks (odczyt): " + e.Message); }
         }
@@ -106,8 +117,10 @@ namespace LimityBezGranic
             {
                 for (int k = 0; k < 3; k++)
                 {
-                    Array.Copy(stan.Male[k], stan.Duze[k], stan.Male[k].Length);
+                    Array.Copy(stan.Male[k], stan.Duze[k], Math.Min(stan.Male[k].Length, stan.Duze[k].Length));
                     stan.Pola[k].SetValue(__instance, stan.Duze[k]);
+                    if (stan.Male[k].Length > stan.Duze[k].Length)
+                        Log.Blad("Adaptive Networks: tablica " + stan.Pola[k].Name + " ma " + stan.Duze[k].Length + " miejsc, zapis " + stan.Male[k].Length + " – dane powyżej przepadają (włącz pełny tryb).");
                 }
             }
             catch (Exception e) { Log.Blad("Adaptive Networks (przeniesienie): " + e.Message); }

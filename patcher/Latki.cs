@@ -199,10 +199,11 @@ namespace LimityBezGranic.Patch
                     }
                     else podmieniac = false;
                 }
-                // Wszystko, co było podmienione, a teraz nie jest – przywracamy.
+                // Wszystko, co było podmienione, a teraz nie jest – przywracamy. Nieudane zostają w spisie.
+                var zostaja = new Dictionary<string, string>(nowy, StringComparer.OrdinalIgnoreCase);
                 foreach (var kv in spis)
-                    if (!nowy.ContainsKey(kv.Key)) Przywroc(kv.Key, kv.Value);
-                File.WriteAllLines(spisPlik, nowy.Select(kv => kv.Key + "|" + kv.Value).ToArray());
+                    if (!nowy.ContainsKey(kv.Key) && !Przywroc(kv.Key, kv.Value)) zostaja[kv.Key] = kv.Value;
+                File.WriteAllLines(spisPlik, zostaja.Select(kv => kv.Key + "|" + kv.Value).ToArray());
                 Stan.Log(podmieniac ? "Mody: podmienionych DLL " + nowy.Count : "Mody: oryginały przywrócone (" + spis.Count + ")");
             }
             catch (Exception e) { Stan.Log("BŁĄD podmiany modów: " + e); }
@@ -272,18 +273,37 @@ namespace LimityBezGranic.Patch
                 return BitConverter.ToString(md5.ComputeHash(b)).Replace("-", "");
         }
 
-        // Przywraca oryginał, jeśli plik to nadal nasza przerobiona wersja (Steam mógł go już podmienić na nowy oryginał).
-        private static void Przywroc(string sciezka, string skrotPrzerobionego)
+        // Czy plik obok kopii to nasza przeróbka. Najpierw skrót ze spisu; gdy się nie zgadza (błąd 1.0.15: spis i plik
+        // rozjechane), czas zapisu: przeróbkę zapisujemy zaraz po kopii, więc różnią się o sekundy. Nowa wersja ze Steama
+        // albo oryginał przywrócony ręcznie z kopii zapasowej ma czas wyraźnie inny.
+        internal static bool NaszaPrzerobka(string sciezka, string skrot)
+        {
+            var kopia = sciezka + Kopia;
+            if (!File.Exists(sciezka) || !File.Exists(kopia)) return false;
+            if (skrot != null && Skrot(File.ReadAllBytes(sciezka)) == skrot) return true;
+            var roznica = File.GetLastWriteTimeUtc(sciezka) - File.GetLastWriteTimeUtc(kopia);
+            return roznica >= TimeSpan.FromSeconds(-5) && roznica <= TimeSpan.FromMinutes(2);
+        }
+
+        // Przywraca oryginał z kopii, jeśli plik to nadal nasza przeróbka (Steam mógł go już podmienić na nowy oryginał –
+        // wtedy kopię tylko usuwamy). true = sprawa zamknięta, wpis może zniknąć ze spisu; false = kopia zostaje, wpis też,
+        // spróbujemy przy następnym starcie. Wcześniej kopia była kasowana zawsze, nawet gdy pliku nie przywrócono.
+        private static bool Przywroc(string sciezka, string skrotPrzerobionego)
         {
             try
             {
                 var kopia = sciezka + Kopia;
-                if (File.Exists(sciezka) && File.Exists(kopia) && Skrot(File.ReadAllBytes(sciezka)) == skrotPrzerobionego)
+                if (!File.Exists(kopia)) return true;
+                if (!File.Exists(sciezka) || NaszaPrzerobka(sciezka, skrotPrzerobionego))
+                {
                     File.Copy(kopia, sciezka, true);
-                if (File.Exists(kopia)) File.Delete(kopia);
-                Stan.Log("Przywrócono: " + sciezka);
+                    Stan.Log("Przywrócono: " + sciezka);
+                }
+                else Stan.Log("Plik to już inna wersja (aktualizacja ze Steama) – zostaje, usuwam starą kopię: " + sciezka);
+                File.Delete(kopia);
+                return true;
             }
-            catch (Exception e) { Stan.Log("BŁĄD przywracania " + sciezka + ": " + e.Message); }
+            catch (Exception e) { Stan.Log("BŁĄD przywracania " + sciezka + " (kopia zostaje, ponowię przy starcie): " + e.Message); return false; }
         }
 
         // Oryginalne bajty DLL modów, folder po folderze: z kopii, jeśli plik to nasza wcześniejsza przeróbka;
@@ -303,7 +323,9 @@ namespace LimityBezGranic.Patch
                         if (n.StartsWith("0Harmony") || n.StartsWith("CitiesHarmony") || n.StartsWith("Mono.") || n.StartsWith("System.")) continue;
                         var bajty = File.ReadAllBytes(d);
                         var kopia = d + Kopia;
-                        if (spis.TryGetValue(d, out var s) && File.Exists(kopia) && Skrot(bajty) == s) bajty = File.ReadAllBytes(kopia);
+                        // Także bez wpisu w spisie: przeróbka wzięta za oryginał nadpisałaby kopię i oryginał przepadłby.
+                        spis.TryGetValue(d, out var s);
+                        if (NaszaPrzerobka(d, s)) bajty = File.ReadAllBytes(kopia);
                         pliki.Add(new KeyValuePair<string, byte[]>(d, bajty));
                     }
                     if (pliki.Count > 0) wynik.Add(new KeyValuePair<string, List<KeyValuePair<string, byte[]>>>(folder, pliki));
