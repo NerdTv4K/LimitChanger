@@ -23,6 +23,7 @@ namespace LimityBezGranic
         internal static void Zastosuj()
         {
             if (!Gra.Przerobiona && !Latki.TrybTestu) return; // tryb podstawowy: limit gry bez zmian
+            if (!Wybor.Wlaczony("linie")) { Wybor.Uwaga("linie"); return; }
             // More Transport Lines sam podnosi ten limit i zapisuje rozmiar we własnym formacie – zostawiamy go jemu.
             if (Latki.WlaczonyMod("More Transport Lines"))
             {

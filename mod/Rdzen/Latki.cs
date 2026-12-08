@@ -109,8 +109,9 @@ namespace LimityBezGranic
             ZalozTranspilery();
             Harmony.Patch(AccessTools.Method(typeof(LoadingManager), "LoadLevelComplete"),
                 prefix: new HarmonyMethod(typeof(Latki), nameof(PoWczytaniu)));
-            if (!Gra.Przerobiona)
-                Harmony.Patch(AccessTools.Method(typeof(LoadingManager), "LoadLevel",
+            // Zawsze: przed wczytaniem sprawdzamy, czy zapis nie wymaga limitu wyłączonego przez gracza (Wybor);
+            // bez łatki dodatkowo, czy nie jest to zapis z pełnego trybu.
+            Harmony.Patch(AccessTools.Method(typeof(LoadingManager), "LoadLevel",
                         new[] { typeof(ColossalFramework.Packaging.Package.Asset), typeof(string), typeof(string), typeof(SimulationMetaData), typeof(bool) }),
                     prefix: new HarmonyMethod(typeof(Gra), nameof(Gra.PrzedWczytaniemPoziomu)) { priority = Priority.First });
         }
@@ -166,6 +167,7 @@ namespace LimityBezGranic
 
         // Znaczniki zgodne ze starymi modami: miasto zapisane z naszym modem otworzą też tamte.
         internal static readonly List<string> ZnacznikiDoZapisu = new List<string>();
+        internal const string ZnacznikDrzew = "User/Limity Bez Granic/Drzewa 2097152";
 
         private static void PoWczytaniu()
         {
@@ -176,6 +178,10 @@ namespace LimityBezGranic
                 if (dane.m_modOverride == null) dane.m_modOverride = new Dictionary<string, bool>();
                 dane.m_modOverride[KluczModu] = true;
                 foreach (string klucz in ZnacznikiDoZapisu) dane.m_modOverride[klucz] = true;
+                // Drzewa ponad 262 144 idą w osobnym bloku danych – znacznik pozwala przed wczytaniem sprawdzić,
+                // czy zapis potrzebuje limitu drzew (Wybor).
+                if (Drzewa.Aktywny) dane.m_modOverride[ZnacznikDrzew] = true;
+                else if (Drzewa.ObcyMod == null) dane.m_modOverride.Remove(ZnacznikDrzew);
             }
         }
 

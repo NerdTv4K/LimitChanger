@@ -29,6 +29,8 @@ namespace LimityBezGranic
                 Log.Info(uwaga);
                 return;
             }
+            // Osobny przełącznik: zależy tylko od rozmiaru tej jednej tablicy (typ numeru i tak poszerza łatka).
+            if (!Wybor.Wlaczony("postacie")) { Wybor.Uwaga("postacie"); return; }
             Aktywny = true;
             Latki.Zaloz(typeof(CitizenManager.Data), "Deserialize", typeof(PostacieWRuchu), nameof(PrzedWczytaniem), nameof(PoWczytaniu));
             Latki.Zaloz(typeof(LoadingManager), "LoadLevelComplete", typeof(PostacieWRuchu), nameof(UstawZnacznik), null);

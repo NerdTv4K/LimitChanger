@@ -117,8 +117,12 @@ namespace LimityBezGranic
 
         internal static void Zastosuj()
         {
-            Budynki = Sprawdz("budynki", NiezgodneBudynki);
-            Odcinki = Sprawdz("nazwa_odcinki_wezly", NiezgodneOdcinki);
+            // Wybór gracza (Wybor): wyłączona grupa zostaje na limicie gry; odczyt powiększonych zapisów działa dalej,
+            // a zapis wymagający wyłączonej grupy zatrzymuje Gra.PrzedWczytaniemPoziomu (komunikat zamiast awarii).
+            Budynki = Wybor.Wlaczony("budynki") && Sprawdz("budynki", NiezgodneBudynki);
+            if (!Wybor.Wlaczony("budynki")) Wybor.Uwaga("budynki");
+            Odcinki = Wybor.Wlaczony("drogi") && Sprawdz("nazwa_odcinki_wezly", NiezgodneOdcinki);
+            if (!Wybor.Wlaczony("drogi")) Wybor.Uwaga("drogi");
             // Odcinki i węzły idą razem: część metod (kolory, odświeżanie sieci) obsługuje oba naraz.
             Wezly = Odcinki && Sprawdz("wezly", NiezgodneWezly);
             if (!Wezly) Odcinki = false;

@@ -317,6 +317,16 @@ namespace LimityBezGranic.Patch
                 foreach (var folder in Directory.GetDirectories(baza))
                 {
                     var pliki = new List<KeyValuePair<string, byte[]>>();
+                    // Sama kopia bez pliku (DLL usunięty albo przemianowany po awaryjnym zamknięciu gry): najpierw przywracamy
+                    // oryginał, żeby mod też został przerobiony. Wcześniej był pomijany, a przywracany dopiero po przeróbce –
+                    // gra wczytywała go nieprzerobionego (np. „Field VehicleManager.m_parkedVehicles not found” co klatkę).
+                    foreach (var k in Directory.GetFiles(folder, "*.dll" + Kopia, SearchOption.TopDirectoryOnly))
+                    {
+                        var d = k.Substring(0, k.Length - Kopia.Length);
+                        if (File.Exists(d)) continue;
+                        try { File.Copy(k, d, false); File.Delete(k); Stan.Log("Przywrócono przed przeróbką (brak pliku, była tylko kopia): " + d); }
+                        catch (Exception e) { Stan.Log("BŁĄD przywracania przed przeróbką " + d + ": " + e.Message); }
+                    }
                     foreach (var d in Directory.GetFiles(folder, "*.dll", SearchOption.TopDirectoryOnly))
                     {
                         var n = Path.GetFileName(d);

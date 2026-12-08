@@ -22,6 +22,7 @@ namespace LimityBezGranic
             {
                 Latki.Zastosuj();
                 try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
+                try { ZgodnoscImt.Zastosuj(); } catch (System.Exception e) { Log.Blad("IMT: " + e.Message); }
             });
         }
 
@@ -51,6 +52,24 @@ namespace LimityBezGranic
             string stan = Gra.Przerobiona ? Jezyk.T("stan_aktywny") : Zgoda.Udzielona ? Jezyk.T("stan_po_restarcie") : Jezyk.T("stan_wylaczony");
             s.Checkbox(Jezyk.T("opcje_pelny"), Zgoda.Udzielona, v => Zgoda.Udzielona = v);
             s.Opis(Jezyk.T("opcje_stan", stan));
+
+            // Które limity podnosić (Wybor) – zmiana od następnego uruchomienia gry.
+            s.Grupa(Jezyk.T("wybor_grupa"));
+            foreach (var klucz in Wybor.Klucze)
+            {
+                string k = klucz;
+                if (Wybor.Zablokowany(k))
+                {
+                    // Pełny tryb: limit zawsze podniesiony – widoczny, zaznaczony, bez możliwości zmiany.
+                    s.Checkbox(Jezyk.T("wybor_" + k) + " (" + Jezyk.T("wybor_zawsze") + ")", true, v => { }, true);
+                    s.Opis(Jezyk.T("wybor_" + k + "_opis"));
+                    continue;
+                }
+                s.Checkbox(Jezyk.T("wybor_" + k), Wybor.Zapisany(k), v => Wybor.Ustaw(k, v));
+                s.Opis(Jezyk.T("wybor_" + k + "_opis"));
+            }
+            if (Gra.Przerobiona) s.Opis(Jezyk.T("wybor_zablokowane"), false);
+            s.Opis(Jezyk.T("wybor_opis"), false);
 
             // Ta sama informacja co w oknie powitalnym – zawsze widoczna w opcjach moda.
             s.Grupa(Jezyk.T("powitanie_tytul"));
@@ -96,6 +115,15 @@ namespace LimityBezGranic
             string stan = Gra.Przerobiona ? Jezyk.T("stan_aktywny") : Zgoda.Udzielona ? Jezyk.T("stan_po_restarcie") : Jezyk.T("stan_wylaczony");
             grupa.AddCheckbox(Jezyk.T("opcje_pelny"), Zgoda.Udzielona, v => Zgoda.Udzielona = v);
             grupa.AddGroup(Jezyk.T("opcje_stan", stan));
+            var wybor = helper.AddGroup(Jezyk.T("wybor_grupa"));
+            foreach (var klucz in Wybor.Klucze)
+            {
+                if (Wybor.Zablokowany(klucz)) continue;
+                string k = klucz;
+                wybor.AddCheckbox(Jezyk.T("wybor_" + k), Wybor.Zapisany(k), v => Wybor.Ustaw(k, v));
+            }
+            if (Gra.Przerobiona) wybor.AddGroup(Jezyk.T("wybor_zablokowane"));
+            wybor.AddGroup(Jezyk.T("wybor_opis"));
         }
 
         public void OnDisabled()
@@ -121,6 +149,7 @@ namespace LimityBezGranic
             try { ZgodnoscNs.Zastosuj(); } catch (System.Exception e) { Log.Blad("Network Skins: " + e.Message); }
             try { ZgodnoscChirper.Zastosuj(); } catch (System.Exception e) { Log.Blad("Chirper: " + e.Message); }
             try { ZgodnoscAn.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Networks: " + e.Message); }
+            try { ZgodnoscLightAndShade.Zastosuj(); } catch (System.Exception e) { Log.Blad("Light and Shade: " + e.Message); }
             try { ZgodnoscRealTime.Zastosuj(); } catch (System.Exception e) { Log.Blad("Real Time: " + e.Message); }
             try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
             try { Linie.ZgodnoscModow(); } catch (System.Exception e) { Log.Blad("Linie transportu – zgodność modów: " + e.Message); }

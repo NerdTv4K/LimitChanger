@@ -53,6 +53,7 @@ namespace LimityBezGranic
                 Log.Info("Drzewa: włączony jest Unlimited Trees – zostawiam ten limit jemu.");
                 return;
             }
+            if (!Wybor.Wlaczony("drzewa")) { Wybor.Uwaga("drzewa"); return; }
             inicjujDrzewo = (Inicjuj)Delegate.CreateDelegate(typeof(Inicjuj), null, AccessTools.Method(typeof(TreeManager), "InitializeTree"));
             Latki.Zaloz(typeof(TreeManager.Data), "Deserialize", typeof(Drzewa), nameof(Wczytaj), null);
             Latki.Zaloz(typeof(TreeManager.Data), "Serialize", typeof(Drzewa), nameof(Zapisz), null);

@@ -37,8 +37,7 @@ namespace LimityBezGranic
             try
             {
                 if (UIView.library == null) return;
-                UIView.library.ShowModal<ExceptionPanel>("ExceptionPanel")
-                    .SetMessage("Limit Changer", Jezyk.T(wlaczony ? "restart_wlaczony" : "restart_wylaczony"), false);
+                NerdTVWspolne.Komunikat.Pokaz("Limit Changer", Jezyk.T(wlaczony ? "restart_wlaczony" : "restart_wylaczony"));
             }
             catch (Exception e) { Log.Blad("Okno restartu: " + e.Message); }
         }

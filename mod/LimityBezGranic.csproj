@@ -8,7 +8,7 @@
     <Nullable>disable</Nullable>
     <Deterministic>true</Deterministic>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.0.18</Version>
+    <Version>1.0.19</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GameManaged>F:\SteamLibrary\steamapps\common\Cities_Skylines\Cities_Data\Managed</GameManaged>
     <ModFolder>$(MSBuildProjectDirectory)\..\wydanie</ModFolder>
@@ -29,6 +29,7 @@
   <ItemGroup>
     <Compile Include="..\..\_ModWspolne\WspolnePowitanie.cs" Link="WspolnePowitanie.cs" />
     <Compile Include="..\..\_ModWspolne\WspolneOpcje.cs" Link="WspolneOpcje.cs" />
+    <Compile Include="..\..\_ModWspolne\WspolnyKomunikat.cs" Link="WspolnyKomunikat.cs" />
   </ItemGroup>
 
   <!-- Gotowy mod trafia prosto do folderu modĂ„â€šÄąâ€šw gry. -->

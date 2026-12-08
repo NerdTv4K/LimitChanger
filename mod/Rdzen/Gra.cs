@@ -64,10 +64,22 @@ namespace LimityBezGranic
                 var znaczniki = dane?.m_modOverride == null ? "brak" :
                     string.Join(", ", dane.m_modOverride.Where(kv => kv.Key.StartsWith("User/Limity Bez Granic/")).Select(kv => kv.Key.Substring(23) + "=" + kv.Value).ToArray());
                 Log.Info("Wczytywanie zapisu: znaczniki: " + (znaczniki.Length == 0 ? "brak" : znaczniki));
-                if (!PelnyZapis(dane?.m_modOverride)) return true;
+                // Zapis z powiększonym limitem, który gracz wyłączył w opcjach: gra wczytałaby obiekty ponad limit gry,
+                // których potem nie obsługuje (ginęłyby albo psuły symulację). Mówimy, które limity włączyć.
+                var brak = Wybor.BrakujaceDlaZapisu(dane?.m_modOverride);
+                if (brak.Count > 0)
+                {
+                    var nazwy = brak.Select(k => "• " + Jezyk.T("wybor_" + k)).ToArray();
+                    var info = Jezyk.T("blad_wybor", string.Join("\n", nazwy));
+                    Log.Blad("Zapis wymaga wyłączonych limitów: " + string.Join(", ", brak.ToArray()));
+                    NerdTVWspolne.Komunikat.Pokaz("Limit Changer", info);
+                    __result = null;
+                    return false;
+                }
+                if (Przerobiona || !PelnyZapis(dane?.m_modOverride)) return true;
                 var tekst = Jezyk.T("blad_zapis_pelny");
                 Log.Blad(tekst);
-                ColossalFramework.UI.UIView.library.ShowModal<ExceptionPanel>("ExceptionPanel").SetMessage("Limit Changer", tekst, false);
+                NerdTVWspolne.Komunikat.Pokaz("Limit Changer", tekst);
                 __result = null;
                 return false;
             }

@@ -46,7 +46,7 @@ namespace LimityBezGranic
     // Wspólny schemat dla limitów z numerem uint (Array32): wczytanie w rozmiarze z zapisu, potem powiększenie.
     internal abstract class LimitDuzy
     {
-        internal string Nazwa, StaryKlucz, StaryMod;
+        internal string Nazwa, StaryKlucz, StaryMod, Grupa;   // Grupa = klucz wyboru gracza (Wybor)
         internal uint Vanilla, Maks, StaryRozmiar;
         internal bool Aktywny;
         private uint wczytany;
@@ -64,6 +64,7 @@ namespace LimityBezGranic
                 Log.Info(Nazwa + ": włączony jest " + StaryMod + " – zostawiam ten limit jemu.");
                 return;
             }
+            if (Grupa != null && !Wybor.Wlaczony(Grupa)) { Wybor.Uwaga(Grupa); return; }
             Aktywny = true;
             Rejestruj();
             Log.Info(Nazwa + ": limit " + Maks.ToString("#,0").Replace(",", " ") + ".");
@@ -92,7 +93,7 @@ namespace LimityBezGranic
     // Mieszkańcy 1 048 576 → 4 194 304 (ID uint; InstanceID mieści 24 bity = 16,7 mln).
     internal sealed class LimitMieszkancow : LimitDuzy
     {
-        internal LimitMieszkancow() { Nazwa = "Mieszkancy"; Vanilla = 1048576u; Maks = 4194304u; }
+        internal LimitMieszkancow() { Nazwa = "Mieszkancy"; Grupa = "mieszkancy"; Vanilla = 1048576u; Maks = 4194304u; }
         private static CitizenManager M => Singleton<CitizenManager>.instance;
         protected override uint Rozmiar => M.m_citizens.m_size;
         protected override void UstawRozmiar(uint r) => M.m_citizens = new Array32<Citizen>(r);
@@ -115,7 +116,7 @@ namespace LimityBezGranic
     internal sealed class LimitJednostek : LimitDuzy
     {
         // Limitem zarządzamy zawsze my (także przy włączonym More CitizenUnits – patrz ZgodnoscMore).
-        internal LimitJednostek() { Nazwa = "Jednostki"; Vanilla = 524288u; Maks = 4194304u; StaryKlucz = "User/More CitizenUnits x2"; StaryRozmiar = 1048576u; }
+        internal LimitJednostek() { Nazwa = "Jednostki"; Grupa = "mieszkancy"; Vanilla = 524288u; Maks = 4194304u; StaryKlucz = "User/More CitizenUnits x2"; StaryRozmiar = 1048576u; }
         private static CitizenManager M => Singleton<CitizenManager>.instance;
         protected override uint Rozmiar => M.m_units.m_size;
         protected override void UstawRozmiar(uint r) => M.m_units = new Array32<CitizenUnit>(r);
@@ -133,7 +134,7 @@ namespace LimityBezGranic
     // Ścieżki (wyznaczanie tras) 262 144 → 1 048 576. Zapisy z More PathUnits (x2) czytane poprawnie.
     internal sealed class LimitSciezek : LimitDuzy
     {
-        internal LimitSciezek() { Nazwa = "Sciezki"; Vanilla = 262144u; Maks = 1048576u; StaryKlucz = "User/More PathUnits x2"; StaryRozmiar = 524288u; }
+        internal LimitSciezek() { Nazwa = "Sciezki"; Grupa = "sciezki"; Vanilla = 262144u; Maks = 1048576u; StaryKlucz = "User/More PathUnits x2"; StaryRozmiar = 524288u; }
         private static PathManager M => Singleton<PathManager>.instance;
         protected override uint Rozmiar => M.m_pathUnits.m_size;
         protected override void UstawRozmiar(uint r) => M.m_pathUnits = new Array32<PathUnit>(r);
@@ -160,7 +161,7 @@ namespace LimityBezGranic
     // Pasy ruchu 262 144 → 1 048 576. Wyszukiwanie tras (PathFind) ma tablice na każdy pas – też powiększane.
     internal sealed class LimitPasow : LimitDuzy
     {
-        internal LimitPasow() { Nazwa = "Pasy"; Vanilla = 262144u; Maks = 1048576u; }
+        internal LimitPasow() { Nazwa = "Pasy"; Grupa = "drogi"; Vanilla = 262144u; Maks = 1048576u; }
         private static NetManager M => Singleton<NetManager>.instance;
         protected override uint Rozmiar => M.m_lanes.m_size;
         protected override void UstawRozmiar(uint r) => M.m_lanes = new Array32<NetLane>(r);

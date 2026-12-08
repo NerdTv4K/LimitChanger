@@ -22,6 +22,7 @@ namespace LimityBezGranic
         internal static void Zastosuj()
         {
             if (!Gra.Przerobiona) return; // bez łatki: informacja w uwadze o pełnym trybie
+            if (!Wybor.Wlaczony("propy")) { Wybor.Uwaga("propy"); return; }
             if (Latki.WlaczonyZestaw("EManagersLib"))
             {
                 string uwaga = Jezyk.T("uwaga_propy", "Extended Managers Library");
