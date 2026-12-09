@@ -24,6 +24,24 @@ internal static class Program
                             Console.WriteLine(i.Operand + "\t" + t.FullName + "::" + m.Name + "\t" + i.Previous?.OpCode.Code + " | " + i.Next?.OpCode.Code + " " + i.Next?.Next?.OpCode.Code);
             return 0;
         }
+        // Test skryptu Adaptive Roads: Typy.exe <gra> <wynik.dll> --skrypt <skrypt.dll> <przerobiony AdaptiveRoads.dll>
+        if (args.Length >= 5 && args[2] == "--skrypt")
+        {
+            var katalog = Path.GetDirectoryName(args[0]);
+            AppDomain.CurrentDomain.AssemblyResolve += (s, e) =>
+            {
+                var n = new System.Reflection.AssemblyName(e.Name).Name;
+                foreach (var d in new[] { katalog, Path.GetDirectoryName(args[4]), Path.GetDirectoryName(args[3]) })
+                    if (File.Exists(Path.Combine(d, n + ".dll"))) return System.Reflection.Assembly.LoadFrom(Path.Combine(d, n + ".dll"));
+                return null;
+            };
+            var cel = System.Reflection.Assembly.LoadFrom(args[4]);
+            var r = new System.Collections.Generic.List<string>();
+            var wy = PrzerobkaModu.PrzerobSkrypt(File.ReadAllBytes(args[3]), cel, r);
+            Console.WriteLine(wy == null ? "bez zmian" : "zmieniono: " + string.Join(", ", r.ToArray()));
+            if (wy != null) File.WriteAllBytes(args[1], wy);
+            return 0;
+        }
         // Diagnostyka moda: Typy.exe <gra> <wynik> --mod-obiekty <folder_moda> <wzorzec miejsc>
         if (args.Length >= 5 && args[2] == "--mod-obiekty")
         {

@@ -22,6 +22,7 @@ namespace LimityBezGranic
             {
                 Latki.Zastosuj();
                 try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
+                try { ZgodnoscAr.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Roads: " + e.Message); }
                 try { ZgodnoscImt.Zastosuj(); } catch (System.Exception e) { Log.Blad("IMT: " + e.Message); }
             });
         }
@@ -152,6 +153,7 @@ namespace LimityBezGranic
             try { ZgodnoscLightAndShade.Zastosuj(); } catch (System.Exception e) { Log.Blad("Light and Shade: " + e.Message); }
             try { ZgodnoscRealTime.Zastosuj(); } catch (System.Exception e) { Log.Blad("Real Time: " + e.Message); }
             try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
+            try { ZgodnoscAr.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Roads: " + e.Message); }
             try { Linie.ZgodnoscModow(); } catch (System.Exception e) { Log.Blad("Linie transportu – zgodność modów: " + e.Message); }
         }
 

@@ -244,6 +244,119 @@ public static class PrzerobkaModu
         return ile;
     }
 
+    // ---------- Skrypty wczytywane w trakcie gry (Adaptive Roads: skrypty dróg w assetach) ----------
+    // AR ładuje skompilowane skrypty z assetów przez Assembly.Load(bajty) (ScriptCompiler.AddAssembly). Skrypt był
+    // budowany na nieprzerobionym AR: woła np. KianCommons.NetUtil.GetHeadNode(ushort) : ushort i czyta pola
+    // PredicateBase.SegmentID/NodeID (ushort). Po przeróbce AR ma tam uint → „MissingMethodException: GetHeadNode”
+    // przy każdym warunku (zgłoszenie GitHub #2: ~12 000 błędów przy wczytaniu). Odwołania skryptu do zestawu `cel`,
+    // których sygnatura ushort już nie istnieje, przestawiamy na wersję uint (na stosie oba są int32, więc kod skryptu
+    // działa bez zmian). Wołane z moda LC przez refleksję. Zwraca null, gdy nic nie trzeba zmieniać.
+    public static byte[] PrzerobSkrypt(byte[] dane, System.Reflection.Assembly cel, List<string> raport)
+    {
+        var mod = ModuleDefinition.ReadModule(new MemoryStream(dane), new ReaderParameters { ReadingMode = ReadingMode.Immediate });
+        string nazwaCelu = cel.GetName().Name;
+        const System.Reflection.BindingFlags wsz = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static;
+        var u32 = mod.TypeSystem.UInt32;
+        var zrobione = new HashSet<MemberReference>();
+        int pola = 0, metody = 0;
+        Func<TypeReference, Type> typCelu = t =>
+        {
+            if (!(t.Scope is AssemblyNameReference an) || an.Name != nazwaCelu) return null;
+            return cel.GetType(t.FullName.Replace('/', '+'), false);
+        };
+        Func<string, string> szer = s => s.Replace("System.UInt16", "System.UInt32");
+        Func<TypeReference, TypeReference> naU32 = t =>
+            t.MetadataType == MetadataType.UInt16 ? u32 :
+            t is ByReferenceType br && br.ElementType.MetadataType == MetadataType.UInt16 ? (TypeReference)new ByReferenceType(u32) : t;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.Operand is FieldReference fr && !(fr is FieldDefinition) && zrobione.Add(fr))
+                    {
+                        var ty = typCelu(fr.DeclaringType);
+                        var f = ty?.GetField(fr.Name, wsz);
+                        if (f != null && f.FieldType == typeof(uint) && fr.FieldType.MetadataType == MetadataType.UInt16) { fr.FieldType = u32; pola++; }
+                    }
+                    else if (i.Operand is MethodReference mr && !(mr is MethodDefinition) && !(mr is GenericInstanceMethod) && zrobione.Add(mr))
+                    {
+                        var ty = typCelu(mr.DeclaringType);
+                        if (ty == null) continue;
+                        string[] stare = mr.Parameters.Select(p => p.ParameterType.FullName).ToArray();
+                        System.Reflection.MethodBase[] kandydaci = mr.Name == ".ctor" ? (System.Reflection.MethodBase[])ty.GetConstructors(wsz) : ty.GetMethods(wsz).Where(x => x.Name == mr.Name).ToArray();
+                        Func<System.Reflection.MethodBase, string[]> par = x => x.GetParameters().Select(p => p.ParameterType.FullName ?? "").ToArray();
+                        Func<System.Reflection.MethodBase, string> zw = x => (x as System.Reflection.MethodInfo)?.ReturnType.FullName ?? "System.Void";
+                        if (kandydaci.Any(x => par(x).SequenceEqual(stare) && zw(x) == mr.ReturnType.FullName)) continue; // istnieje bez zmian
+                        var nowy = kandydaci.FirstOrDefault(x => par(x).SequenceEqual(stare.Select(szer)) && zw(x) == szer(mr.ReturnType.FullName));
+                        if (nowy == null) continue;
+                        foreach (var p in mr.Parameters) p.ParameterType = naU32(p.ParameterType);
+                        mr.ReturnType = naU32(mr.ReturnType);
+                        metody++;
+                    }
+                }
+        if (pola + metody == 0) return null;
+        raport.Add("pola " + pola + ", metody " + metody);
+        using (var ms = new MemoryStream()) { mod.Write(ms); return ms.ToArray(); }
+    }
+
+    // PropControl (Workshop 2956854293): skala propów w tablicy float[65536] (PropInstancePatches.ScalingData, numer propa = indeks).
+    // W pełnym trybie propy mają numery do 262 144 → postawienie propa > 65 535 rzucało „Array index is out of range”
+    // w CreatePropPostfix, a potem w RenderInstance co klatkę (zgłoszenie GitHub #4). Poszerzamy tablicę i jej pętlę
+    // (65536 → limit propów), a odczyt zapisu (ScalingSerializer.Data.Deserialize) przyjmuje też krótszą tablicę
+    // ze starych zapisów: „długość != Length → przerwij” zamieniamy na „długość > Length → przerwij”, pętla czyta tyle wpisów,
+    // ile jest w zapisie (reszta zostaje 1 = skala domyślna).
+    private static int StalePropControl(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0, odczyt = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+            {
+                var ins = m.Body.Instructions;
+                if (m.IsConstructor && m.IsStatic && t.Name == "PropInstancePatches")
+                    foreach (var i in ins)
+                        if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4 && i.Operand is int v && v == 65536 &&
+                            (i.Next?.OpCode.Code == Mono.Cecil.Cil.Code.Newarr || Porownanie(i.Next.OpCode.Code)))
+                        { i.Operand = LimitObiektow; ile++; }
+                if (m.Name != "Deserialize" || !ins.Any(x => x.Operand is MethodReference r && r.Name == "get_ScalingArray")) continue;
+                // ldloc dl; call get_ScalingArray; ldlen; conv.i4; beq → ble  (dl <= Length: czytamy dalej)
+                Mono.Cecil.Cil.VariableDefinition dl = null;
+                for (int k = 0; k + 4 < ins.Count; k++)
+                {
+                    var a = ins[k]; var c = ins[k + 1];
+                    if (!(c.Operand is MethodReference r && r.Name == "get_ScalingArray") || ins[k + 2].OpCode.Code != Mono.Cecil.Cil.Code.Ldlen || ins[k + 3].OpCode.Code != Mono.Cecil.Cil.Code.Conv_I4) continue;
+                    var sk = ins[k + 4];
+                    var zm = ZmiennaLd(a, m);
+                    if (dl == null && zm != null && (sk.OpCode.Code == Mono.Cecil.Cil.Code.Beq || sk.OpCode.Code == Mono.Cecil.Cil.Code.Beq_S))
+                    {
+                        dl = zm;
+                        sk.OpCode = sk.OpCode.Code == Mono.Cecil.Cil.Code.Beq ? Mono.Cecil.Cil.OpCodes.Ble : Mono.Cecil.Cil.OpCodes.Ble_S;
+                        odczyt++;
+                    }
+                    // Wersja Debug (tak jest wydany PropControl): ceq; ldc.i4.0; ceq (= „!=”) → cgt; nop; nop (= „>”).
+                    else if (dl == null && zm != null && sk.OpCode.Code == Mono.Cecil.Cil.Code.Ceq && k + 6 < ins.Count &&
+                             ins[k + 5].OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4_0 && ins[k + 6].OpCode.Code == Mono.Cecil.Cil.Code.Ceq)
+                    {
+                        dl = zm;
+                        sk.OpCode = Mono.Cecil.Cil.OpCodes.Cgt;
+                        ins[k + 5].OpCode = Mono.Cecil.Cil.OpCodes.Nop; ins[k + 5].Operand = null;
+                        ins[k + 6].OpCode = Mono.Cecil.Cil.OpCodes.Nop; ins[k + 6].Operand = null;
+                        odczyt++;
+                    }
+                    else if (dl != null && zm != dl && Porownanie(sk.OpCode.Code))
+                    {
+                        // granica pętli odczytu: Length → dl
+                        c.OpCode = Mono.Cecil.Cil.OpCodes.Ldloc; c.Operand = dl;
+                        ins[k + 2].OpCode = Mono.Cecil.Cil.OpCodes.Nop; ins[k + 2].Operand = null;
+                        ins[k + 3].OpCode = Mono.Cecil.Cil.OpCodes.Nop; ins[k + 3].Operand = null;
+                        odczyt++;
+                    }
+                }
+            }
+        if (ile + odczyt > 0) raport.Add("PropControl: skala propów 65536 → " + LimitObiektow + ": " + ile + ", odczyt starszych zapisów: " + odczyt);
+        return ile + odczyt;
+    }
+
     // Intersection Marking Tool 1.15: transpiler LoadCustomContent ma na sztywno numery zmiennych z gry 1.21.1
     // (GameObject 47, NetInfo 54, bool 55). W 1.21.2 przesunęły się – podstawiamy numery wyliczone z bieżącej gry
     // (ostatni GameObject przed NetInfo, NetInfo, pierwszy bool po NetInfo). Gdy gra ma stare numery – nic nie zmieniamy.
@@ -576,6 +689,7 @@ public static class PrzerobkaModu
         if (mod.Assembly?.Name.Name?.StartsWith("LimityBezGranic") == true || mod.Assembly?.Name.Name?.StartsWith("Watki") == true) return 0;
         if (mod.Assembly?.Name.Name == "ImprovedPublicTransport2") return StaleIpt2(mod, raport);
         if (mod.Assembly?.Name.Name == "IntersectionMarkingTool") return StaleImt(mod, raport);
+        if (mod.Assembly?.Name.Name == "PropControl") return StalePropControl(mod, raport) + StaleOgolneModu(mod, raport);
         if (mod.Assembly?.Name.Name != "TrafficManager") return StaleOgolneModu(mod, raport);
         int ile = 0;
         var licz = new Dictionary<int, int>();
