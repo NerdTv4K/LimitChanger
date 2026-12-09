@@ -76,7 +76,7 @@ namespace LimityBezGranic
             s.Grupa(Jezyk.T("powitanie_tytul"));
             foreach (var klucz in new[] { "powitanie_1", "powitanie_2", "powitanie_3" })
                 s.Tekst(Jezyk.T(klucz), klucz == "powitanie_3");
-            s.Przycisk("Discord – https://discord.gg/hbre7TtP", () => Application.OpenURL("https://discord.gg/hbre7TtP"));
+            s.Przycisk("Discord – https://discord.gg/WgwxpsVKrb", () => Application.OpenURL("https://discord.gg/WgwxpsVKrb"));
             s.Zakoncz();
         }
 
@@ -109,7 +109,7 @@ namespace LimityBezGranic
                         l.textColor = klucz == "powitanie_3" ? new Color32(192, 221, 151, 255) : new Color32(234, 243, 222, 255);
                         l.text = Jezyk.T(klucz);
                     }
-                info?.AddButton("Discord – https://discord.gg/hbre7TtP", () => Application.OpenURL("https://discord.gg/hbre7TtP"));
+                info?.AddButton("Discord – https://discord.gg/WgwxpsVKrb", () => Application.OpenURL("https://discord.gg/WgwxpsVKrb"));
             }
             catch { }
             var grupa = helper.AddGroup(Jezyk.T("opcje_grupa"));
@@ -147,6 +147,7 @@ namespace LimityBezGranic
         {
             Latki.PowiekszTablice();
             ZgodnoscTmpe.Dopasuj();
+            try { ZgodnoscTmpeZapis.Zastosuj(); } catch (System.Exception e) { Log.Blad("TM:PE zapis: " + e.Message); }
             try { ZgodnoscNs.Zastosuj(); } catch (System.Exception e) { Log.Blad("Network Skins: " + e.Message); }
             try { ZgodnoscChirper.Zastosuj(); } catch (System.Exception e) { Log.Blad("Chirper: " + e.Message); }
             try { ZgodnoscAn.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Networks: " + e.Message); }
