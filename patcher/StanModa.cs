@@ -23,7 +23,34 @@ namespace LimityBezGranic.Patch
                 if (File.Exists(plik) && WylaczonyWGrze(plik, idModa)) return "wyłączony w Menedżerze zawartości";
             }
             catch { }
+            try { if (Odsubskrybowany(folderSkyve, idModa)) return "odsubskrybowany na Steamie"; }
+            catch { }
             return null;
+        }
+
+        // Odsubskrybowany: Steam usuwa mod ze swojego spisu (workshop\appworkshop_255710.acf), ale folder z plikiem .ipatch
+        // potrafi zostać na dysku, a Patch Loader uruchamia wszystko, co znajdzie – gra była przerobiona bez moda.
+        // Brak spisu albo nieczytelny = nie wiadomo (false). Kopia lokalna moda (Addons\Mods, Files\Mods) = mod jest.
+        private static bool Odsubskrybowany(string folderSkyve, string idModa)
+        {
+            var gra = Directory.GetCurrentDirectory();
+            var spis = Path.Combine(Path.GetDirectoryName(folderSkyve), "..\\..\\appworkshop_255710.acf");
+            if (!File.Exists(spis) || !BrakWSpisieSteama(File.ReadAllText(spis), idModa)) return false;
+            var dane = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Colossal Order\\Cities_Skylines\\Addons\\Mods");
+            return !KopiaLokalna(dane) && !KopiaLokalna(Path.Combine(gra, "Files\\Mods"));
+        }
+
+        private static bool KopiaLokalna(string mody)
+        {
+            return Directory.Exists(mody) && Directory.GetFiles(mody, "LimityBezGranic.dll", SearchOption.AllDirectories).Length > 0;
+        }
+
+        // Spis musi być kompletny (obie sekcje i jakieś mody), żeby brak wpisu coś znaczył.
+        public static bool BrakWSpisieSteama(string acf, string idModa)
+        {
+            if (acf.IndexOf("\"WorkshopItemsInstalled\"", StringComparison.Ordinal) < 0 || acf.IndexOf("\"WorkshopItemDetails\"", StringComparison.Ordinal) < 0) return false;
+            if (!acf.TrimEnd().EndsWith("}") || !Regex.IsMatch(acf, "\"\\d{6,}\"\\s*\\{")) return false;
+            return !Regex.IsMatch(acf, "\"" + idModa + "\"\\s*\\{");
         }
 
         public static bool WykluczonyWSkyve(string xml, string idModa)
