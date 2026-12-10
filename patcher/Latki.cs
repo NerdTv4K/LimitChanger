@@ -22,10 +22,32 @@ namespace LimityBezGranic.Patch
         {
             try
             {
+                if (!ModWlaczony) return false;
                 var f = Path.Combine(p.AppDataPath, NazwaPlikuZgody);
                 return File.Exists(f) && File.ReadAllText(f).Trim().Equals("tak", StringComparison.OrdinalIgnoreCase);
             }
             catch { return false; }
+        }
+
+        // Czy sam mod jest włączony. Patch Loader uruchamia .ipatch także z modów wyłączonych i wykluczonych w Skyve
+        // (znacznik .excluded honoruje tylko przy łatce „LoadOrder”, a Skyve nazywa swoją „Skyve-CS1”). Gra była wtedy
+        // przerobiona (tablica postaci 262 144), a moda, który dopasowuje wczytywanie, nie było – każda mapa kończyła się
+        // „EndDeserialize(CitizenManager) tag mismatch”. Gdy stanu nie da się ustalić: true (jak dawniej).
+        private const string IdModa = "3848143085", IdSkyve = "2881031511";
+        private static bool? wlaczony;
+        internal static string PowodWylaczenia = "";
+        internal static bool ModWlaczony
+        {
+            get
+            {
+                if (wlaczony == null)
+                {
+                    var dane = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Colossal Order\\Cities_Skylines");
+                    PowodWylaczenia = StanModa.Powod(dane, Path.Combine(Directory.GetCurrentDirectory(), "..\\..\\workshop\\content\\255710\\" + IdSkyve), IdModa) ?? "";
+                    wlaczony = PowodWylaczenia.Length == 0;
+                }
+                return wlaczony.Value;
+            }
         }
 
         internal static void Log(string tekst)
@@ -47,7 +69,7 @@ namespace LimityBezGranic.Patch
             Stan.PlikLogu = Path.Combine(gamePaths.LogsPath, "LimityBezGranic.Patch.log"); // log czyści PatchModow (pierwsza łatka)
             if (!Stan.Zgoda(gamePaths))
             {
-                Stan.Log("Brak zgody gracza (" + Stan.NazwaPlikuZgody + ") – gra i mody bez zmian.");
+                Stan.Log(Stan.ModWlaczony ? "Brak zgody gracza (" + Stan.NazwaPlikuZgody + ") – gra i mody bez zmian." : "Mod wyłączony – gra bez zmian.");
                 logger.Info("Limity Bez Granic: brak zgody – bez zmian");
                 return assemblyDefinition;
             }
@@ -129,7 +151,7 @@ namespace LimityBezGranic.Patch
                 {
                     var dane = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Colossal Order\\Cities_Skylines");
                     var zgoda = Path.Combine(dane, Stan.NazwaPlikuZgody);
-                    if (!File.Exists(zgoda) || !File.ReadAllText(zgoda).Trim().Equals("tak", StringComparison.OrdinalIgnoreCase))
+                    if (!Stan.ModWlaczony || !File.Exists(zgoda) || !File.ReadAllText(zgoda).Trim().Equals("tak", StringComparison.OrdinalIgnoreCase))
                         return new AssemblyToPatch("Assembly-CSharp", new Version(0, 0, 0, 0));
                     var ic = Path.Combine(Directory.GetCurrentDirectory(), "Cities_Data\\Managed\\ICities.dll");
                     var wersja = File.Exists(ic) ? System.Reflection.AssemblyName.GetAssemblyName(ic).Version : new Version(0, 0, 0, 0);
@@ -170,6 +192,7 @@ namespace LimityBezGranic.Patch
         {
             Stan.PlikLogu = Path.Combine(gamePaths.LogsPath, "LimityBezGranic.Patch.log");
             try { File.WriteAllText(Stan.PlikLogu, ""); } catch { }
+            if (!Stan.ModWlaczony) Stan.Log("Mod wyłączony (" + Stan.PowodWylaczenia + ") – gra i mody bez zmian.");
             try
             {
                 var spisPlik = Path.Combine(gamePaths.AppDataPath, "LimityBezGranic_podmienione.txt");
