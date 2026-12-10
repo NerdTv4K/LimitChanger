@@ -62,7 +62,35 @@ internal static class Program
                 Console.WriteLine("  " + s + "  typ=" + an.TypSlotu(s) + "  ID=" + an.JestId(s) + "  klasa=" + an.Klasa(s));
             return 0;
         }
-        // Test pamięci analizy: Typy.exe <gra> <plik_pamieci> --pamiec-test
+// Wszystkie mody w trybie obiektów: Typy.exe <gra> <wynik> --mody-obiekty <folder_workshop> <wyjście> (DLL-e + gra)
+        if (args.Length >= 5 && args[2] == "--mody-obiekty")
+        {
+            var ic = ModuleDefinition.ReadModule(Path.Combine(Path.GetDirectoryName(args[0]), "ICities.dll"), new ReaderParameters { AssemblyResolver = resolver });
+            var g = Obiekty.AnalizujGre(modul, ic);
+            var kl = new System.Collections.Generic.HashSet<string>(g.SlotyId().Where(x => x != AnalizaId.Korzen));
+            PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
+            PrzerobkaModu.FolderyModow.Add(args[3]);
+            PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(g, modul, ic);
+            PrzerobkaModu.TypyLatek = new System.Collections.Generic.HashSet<string>(Obiekty.Typy);
+            System.Threading.Tasks.Parallel.ForEach(Directory.GetDirectories(args[3]), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 1 }, folder =>
+            {
+                var pliki = Directory.GetFiles(folder, "*.dll").Select(d => new System.Collections.Generic.KeyValuePair<string, byte[]>(d, File.ReadAllBytes(d))).ToList();
+                if (pliki.Count == 0) return;
+                try
+                {
+                    var wyn = PrzerobkaModu.PrzerobWiele(pliki, folder, Path.GetDirectoryName(args[0]), kl, new System.Collections.Generic.HashSet<string>());
+                    foreach (var kv in wyn)
+                    {
+                        var cel = Path.Combine(args[4], Path.GetFileName(folder)); Directory.CreateDirectory(cel);
+                        if (kv.Value.Bajty != null) File.WriteAllBytes(Path.Combine(cel, Path.GetFileName(kv.Key)), kv.Value.Bajty);
+                        foreach (var e in kv.Value.Bledy) Console.WriteLine(Path.GetFileName(folder) + "\\" + Path.GetFileName(kv.Key) + " ! " + e);
+                    }
+                }
+                catch (Exception e) { Console.WriteLine("BŁĄD " + folder + ": " + e.Message); }
+            });
+            return 0;
+        }
+                // Test pamięci analizy: Typy.exe <gra> <plik_pamieci> --pamiec-test
         if (args.Length >= 3 && args[2] == "--pamiec-test")
         {
             Func<ModuleDefinition[]> wczytaj = () => new[] {

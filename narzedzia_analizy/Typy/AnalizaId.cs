@@ -426,6 +426,24 @@ public sealed class AnalizaId
         return e;
     }
 
+    // Słownik widziany jako lista par (IEnumerable<KeyValuePair<K,V>>: foreach po IDictionary, LINQ): element tej listy to para
+    // o kluczu i wartości słownika – nie klucz. Bez tego klucz zostawał ushort i foreach wołał interfejs, którego słownik
+    // <uint,…> nie ma (TM:PE: światła czasowe → gra się zamykała).
+    private string JakoPary(string c)
+    {
+        if (!typyKol.TryGetValue(c, out var g) || g.GenericArguments.Count != 2 || g.ElementType.Name.StartsWith("KeyValuePair`") || g.ElementType.Name.StartsWith("ValueTuple`") || !g.ElementType.Name.Contains("Dictionary`")) return c;
+        TypeReference para = null, lista = null;
+        TypeDefinition d = null;
+        try { d = g.ElementType.Resolve(); } catch { }
+        var wz = d?.Interfaces.Select(x => x.InterfaceType).OfType<GenericInstanceType>().FirstOrDefault(x => x.ElementType.Name == "IEnumerable`1" && x.GenericArguments[0] is GenericInstanceType);
+        if (wz != null) { lista = Inst(wz, null, g.GenericArguments); para = ((GenericInstanceType)lista).GenericArguments[0]; }
+        if (para == null) return c;
+        var s = "KVL:" + c;
+        ZanotujTyp(s, lista);
+        for (int p = 0; p < 2; p++) Polacz(EK(EK(s, 0), p), EK(c, p));
+        return s;
+    }
+
     public static TypeReference Inst(TypeReference t, IList<TypeReference> margs, IList<TypeReference> targs)
     {
         if (t is GenericParameter gp)
@@ -799,8 +817,9 @@ public sealed class AnalizaId
                 if (pt is GenericInstanceType pg)
                     for (int j = 0; j < pg.GenericArguments.Count; j++)
                         if (pg.GenericArguments[j] is GenericParameter jg && jg.Type == GenericParameterType.Method)
-                            foreach (var x in w.Sloty)
+                            foreach (var x0 in w.Sloty)
                             {
+                                var x = x0;
                                 if (JestKolekcja(x)) Polacz(EK(x, j), V(jg.Position));
                                 else if ((JestTablicaSlot(x) || JestTablicaKolekcji(x)) && j == 0) Polacz(Element(x), V(jg.Position));
                             }
@@ -836,6 +855,17 @@ public sealed class AnalizaId
         if (mr.DeclaringType is GenericInstanceType kol && Kolekcja(kol))
         {
             var obiekty = ten?.Sloty ?? new HashSet<string>();
+            // Nowa kolekcja użyta od razu ze stosu (new List<ushort>(x), new HashSet…; dup) – własne miejsce, inaczej jej
+            // argumenty i dalsze wywołania nie łączą się z niczym.
+            if (i.OpCode.Code == Code.Newobj)
+            {
+                bool delegat = i.Previous != null && (i.Previous.OpCode.Code == Code.Ldftn || i.Previous.OpCode.Code == Code.Ldvirtftn);
+                var nw = "NW:" + Kontekst;
+                if (!delegat) ZanotujTyp(nw, kol);
+                // (Delegaty Func/Action zostają jak były – ujednolica je UjednolicGeneryki.)
+                if (!delegat) obiekty = new HashSet<string> { nw };
+            }
+            else if (kol.GenericArguments.Count == 1 && kol.GenericArguments[0] is GenericInstanceType) obiekty = new HashSet<string>(obiekty.Select(JakoPary));
             Dopisz(NaKolekcji, i, obiekty);
             for (int k = 0; k < n; k++)
             {
@@ -855,7 +885,7 @@ public sealed class AnalizaId
                                 foreach (var x in arg[k].Sloty)
                                     { if (JestKolekcja(x)) Polacz(EK(x, j), EK(c, jgp.Position)); else if (JestTablicaSlot(x) || JestTablicaKolekcji(x)) Polacz(Element(x), EK(c, jgp.Position)); }
             }
-            if (i.OpCode.Code == Code.Newobj) { var w0 = new Wartosc(); w0.Zrodla.Add(i); s.W.Add(w0); return; }
+            if (i.OpCode.Code == Code.Newobj) { var w0 = Ze(obiekty.FirstOrDefault()); w0.Zrodla.Add(i); s.W.Add(w0); return; }
             if (mr.ReturnType.MetadataType == MetadataType.Void) return;
             var wynik = new Wartosc();
             var rt = mr.ReturnType;
