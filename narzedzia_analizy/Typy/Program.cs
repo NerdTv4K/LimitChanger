@@ -36,6 +36,18 @@ internal static class Program
                 return null;
             };
             var cel = System.Reflection.Assembly.LoadFrom(args[4]);
+            if (args.Length >= 6 && args[5] == "--pelny")
+            {
+                var ic = ModuleDefinition.ReadModule(Path.Combine(katalog, "ICities.dll"), new ReaderParameters { AssemblyResolver = resolver });
+                var g = Obiekty.AnalizujGre(modul, ic);
+                PrzerobkaModu.KluczeSkryptow = new System.Collections.Generic.HashSet<string>(g.SlotyId().Where(x => x != AnalizaId.Korzen));
+                PrzerobkaModu.PodwojneSkryptow = new System.Collections.Generic.HashSet<string>(g.PodwojneUzyte);
+                PrzerobkaModu.FolderGrySkryptow = katalog;
+                PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
+                PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(g, modul, ic);
+                PrzerobkaModu.TypyLatek = new System.Collections.Generic.HashSet<string>(Obiekty.Typy);
+                PrzerobkaModu.FolderyModow.Add(Path.GetDirectoryName(args[4]));
+            }
             var r = new System.Collections.Generic.List<string>();
             var wy = PrzerobkaModu.PrzerobSkrypt(File.ReadAllBytes(args[3]), cel, r);
             Console.WriteLine(wy == null ? "bez zmian" : "zmieniono: " + string.Join(", ", r.ToArray()));

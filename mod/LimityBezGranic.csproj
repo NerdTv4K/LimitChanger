@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net35</TargetFramework>
@@ -8,7 +8,7 @@
     <Nullable>disable</Nullable>
     <Deterministic>true</Deterministic>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.0.24</Version>
+    <Version>1.0.25</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GameManaged>F:\SteamLibrary\steamapps\common\Cities_Skylines\Cities_Data\Managed</GameManaged>
     <ModFolder>$(MSBuildProjectDirectory)\..\wydanie</ModFolder>
@@ -32,7 +32,7 @@
     <Compile Include="..\..\_ModWspolne\WspolnyKomunikat.cs" Link="WspolnyKomunikat.cs" />
   </ItemGroup>
 
-  <!-- Gotowy mod trafia prosto do folderu modĂ„â€šÄąâ€šw gry. -->
+  <!-- Gotowy mod trafia prosto do folderu modÄ‚â€žĂ˘â‚¬ĹˇĂ„Ä…Ă˘â‚¬Ĺˇw gry. -->
   <Target Name="KopiujDoGry" AfterTargets="Build">
     <MakeDir Directories="$(ModFolder)" />
     <Copy SourceFiles="$(TargetPath);$(TargetDir)CitiesHarmony.API.dll;$(MSBuildProjectDirectory)\PreviewImage.png" DestinationFolder="$(ModFolder)" />

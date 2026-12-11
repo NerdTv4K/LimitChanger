@@ -55,6 +55,9 @@ namespace LimityBezGranic
         // Rozmiary (odcinki, końce odcinków, węzły), w jakich inne wersje zapisały dane AN.
         private static readonly int[] RozmiaryStare = { StareOdcinki, StareKonce, StareWezly };
         private static readonly int[] RozmiaryMnc = { (int)Siatka.RozmiarMnc, 2 * (int)Siatka.RozmiarMnc, (int)Siatka.RozmiarMnc };
+        // 11.12 (GitHub #7): miasto zapisane w trybie podstawowym LC (sieć 65 536 – AN bez przeróbki bierze rozmiar z gry), potem
+        // wczytane w pełnym trybie → tego rozmiaru brakowało na liście i AN zgłaszał „LaneBuffer.Length > n”, gubiąc swoje dane.
+        private static readonly int[] RozmiaryPodstawowe = { 65536, 131072, 65536 };
 
         private static void Przed(object __instance, object s, ref object __state)
         {
@@ -70,6 +73,7 @@ namespace LimityBezGranic
                 var kandydaci = new List<int[]>();
                 if (Siatka.WczytanoMnc && odc.Length != RozmiaryMnc[0]) kandydaci.Add(RozmiaryMnc);
                 if (Gra.Przerobiona && odc.Length > StareOdcinki) kandydaci.Add(RozmiaryStare);
+                if (Gra.Przerobiona && odc.Length > RozmiaryPodstawowe[0]) kandydaci.Add(RozmiaryPodstawowe);
                 if (kandydaci.Count == 0) return;
                 long p0 = st.Position;
                 // Rozmiar końca odcinka: 4 bajty (flagi) lub 8 (flagi + kąt) – zależnie od wersji zapisu; sprawdzamy oba.
@@ -105,7 +109,15 @@ namespace LimityBezGranic
                         return;
                     }
                 }
-                if (Siatka.WczytanoMnc) Log.Blad("Adaptive Networks: nie rozpoznano rozmiaru danych w zapisie z More Network Capacity.");
+                // Diagnostyka (GitHub #7): co leży w miejscach liczby pasów dla każdego znanego rozmiaru – do rozpoznania formatu z logu gracza.
+                var diag = new List<string>();
+                foreach (int koniec in rozmiary)
+                {
+                    diag.Add("obecny/" + koniec + ": " + Liczba(st, p0 + 4L * odc.Length + (long)koniec * kon.Length + 4L * wez.Length));
+                    foreach (var r in new[] { RozmiaryStare, RozmiaryMnc, RozmiaryPodstawowe })
+                        diag.Add(r[0] + "/" + koniec + ": " + Liczba(st, p0 + 4L * r[0] + (long)koniec * r[1] + 4L * r[2]));
+                }
+                Log.Blad("Adaptive Networks: nie rozpoznano rozmiaru danych w zapisie (" + string.Join(", ", diag.ToArray()) + ", długość " + (st.Length - p0) + ").");
             }
             catch (Exception e) { Log.Blad("Adaptive Networks (odczyt): " + e.Message); }
         }

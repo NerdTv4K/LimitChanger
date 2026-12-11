@@ -119,6 +119,7 @@ namespace LimityBezGranic.Patch
                 Stan.Klucze = klucze;
                 Stan.Podwojne = new HashSet<string>(a.PodwojneUzyte);
                 Stan.FolderGry = gamePaths.ManagedFolderPath;
+                PrzerobkaModu.KluczeSkryptow = klucze; PrzerobkaModu.PodwojneSkryptow = Stan.Podwojne; PrzerobkaModu.FolderGrySkryptow = Stan.FolderGry;
                 PrzerobkaModu.FolderyModow.Clear();
                 foreach (var f in new[] { gamePaths.WorkshopModsPath, gamePaths.AppDataModsPath, gamePaths.FilesModsPath })
                     if (!string.IsNullOrEmpty(f)) PrzerobkaModu.FolderyModow.Add(f);
@@ -128,6 +129,7 @@ namespace LimityBezGranic.Patch
             catch (Exception e)
             {
                 Stan.Klucze = null; // mody zostaną przywrócone do oryginałów
+                PrzerobkaModu.KluczeSkryptow = null;
                 Stan.ICities = null;
                 Stan.Log("BŁĄD przeróbki gry: " + e);
                 logger.Error("Limity Bez Granic: " + e);
@@ -272,6 +274,7 @@ namespace LimityBezGranic.Patch
                 Stan.Klucze = klucze;
                 Stan.Podwojne = new HashSet<string>(a.PodwojneUzyte);
                 Stan.FolderGry = gamePaths.ManagedFolderPath;
+                PrzerobkaModu.KluczeSkryptow = klucze; PrzerobkaModu.PodwojneSkryptow = Stan.Podwojne; PrzerobkaModu.FolderGrySkryptow = Stan.FolderGry;
                 Stan.Log("Mody: analiza gry z dysku " + (int)(DateTime.Now - start).TotalMilliseconds + " ms, miejsc " + klucze.Count);
                 return true;
             }

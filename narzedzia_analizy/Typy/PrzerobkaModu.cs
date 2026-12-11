@@ -251,7 +251,86 @@ public static class PrzerobkaModu
     // przy każdym warunku (zgłoszenie GitHub #2: ~12 000 błędów przy wczytaniu). Odwołania skryptu do zestawu `cel`,
     // których sygnatura ushort już nie istnieje, przestawiamy na wersję uint (na stosie oba są int32, więc kod skryptu
     // działa bez zmian). Wołane z moda LC przez refleksję. Zwraca null, gdy nic nie trzeba zmieniać.
+    // 11.12 (GitHub #7, Adaptive Networks Remain 4.0.6.10): samo przestawienie sygnatur nie wystarczało – skrypty czytają też
+    // pola gry (NetLane.m_segment → „MissingFieldException”) i tablice AR (NetNodeExt.SegmentIDs: ushort[] → uint[]), a po
+    // zmianie typu trzeba też poszerzyć zmienne i dostęp do elementów. Dlatego skrypt idzie przez pełną przeróbkę modów
+    // (ta sama analiza co DLL modów), z kluczami gry i kluczami składowych AR, które przeróbka AR poszerzyła.
+    // Ustawiane przez łatkę przy przeróbce gry; null = tylko stary, prosty tryb niżej.
+    public static HashSet<string> KluczeSkryptow, PodwojneSkryptow;
+    public static string FolderGrySkryptow;
+
     public static byte[] PrzerobSkrypt(byte[] dane, System.Reflection.Assembly cel, List<string> raport)
+    {
+        if (KluczeSkryptow != null && FolderGrySkryptow != null)
+        {
+            try
+            {
+                var pelny = PrzerobSkryptPelny(dane, cel, raport);
+                if (pelny != null) return pelny;
+            }
+            catch (Exception e) { raport.Add("pełna przeróbka: " + e.Message); }
+        }
+        return PrzerobSkryptProsty(dane, cel, raport);
+    }
+
+    private static byte[] PrzerobSkryptPelny(byte[] dane, System.Reflection.Assembly cel, List<string> raport)
+    {
+        var mod = ModuleDefinition.ReadModule(new MemoryStream(dane), new ReaderParameters { ReadingMode = ReadingMode.Immediate });
+        string nazwaCelu = cel.GetName().Name;
+        const System.Reflection.BindingFlags wsz = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static;
+        Func<string, string> szer = s => s.Replace("System.UInt16", "System.UInt32");
+        // Klucz miejsca, gdy typ zmienił się z ushort na uint (wprost albo jako element tablicy).
+        Func<string, string, string, string> klucz = (stary, nowy, k) =>
+            stary == nowy || szer(stary) != nowy ? null :
+            stary.TrimEnd('&') == "System.UInt16" ? k :
+            stary.TrimEnd('&') == "System.UInt16[]" ? "E:" + k : null;
+        var dodatkowe = new HashSet<string>();
+        var zrobione = new HashSet<string>();
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.Operand is FieldReference fr && !(fr is FieldDefinition))
+                    {
+                        if (!(fr.DeclaringType.Scope is AssemblyNameReference an) || an.Name != nazwaCelu || !zrobione.Add("F" + fr.FullName)) continue;
+                        var f = cel.GetType(fr.DeclaringType.FullName.Replace('/', '+'), false)?.GetField(fr.Name, wsz);
+                        var k = f == null ? null : klucz(fr.FieldType.FullName, f.FieldType.FullName, AnalizaId.Pole(fr));
+                        if (k != null) dodatkowe.Add(k);
+                    }
+                    else if (i.Operand is MethodReference mr && !(mr is MethodDefinition) && !(mr is GenericInstanceMethod))
+                    {
+                        if (!(mr.DeclaringType.Scope is AssemblyNameReference an) || an.Name != nazwaCelu || !zrobione.Add("M" + mr.FullName)) continue;
+                        var ty = cel.GetType(mr.DeclaringType.FullName.Replace('/', '+'), false);
+                        if (ty == null) continue;
+                        string[] stare = mr.Parameters.Select(p => p.ParameterType.FullName).ToArray();
+                        System.Reflection.MethodBase[] kand = mr.Name == ".ctor" ? (System.Reflection.MethodBase[])ty.GetConstructors(wsz) : ty.GetMethods(wsz).Where(x => x.Name == mr.Name).ToArray();
+                        Func<System.Reflection.MethodBase, string[]> par = x => x.GetParameters().Select(p => p.ParameterType.FullName ?? "").ToArray();
+                        Func<System.Reflection.MethodBase, string> zw = x => (x as System.Reflection.MethodInfo)?.ReturnType.FullName ?? "System.Void";
+                        if (kand.Any(x => par(x).SequenceEqual(stare) && zw(x) == mr.ReturnType.FullName)) continue; // bez zmian
+                        var nowy = kand.FirstOrDefault(x => par(x).SequenceEqual(stare.Select(szer)) && zw(x) == szer(mr.ReturnType.FullName));
+                        if (nowy == null) continue;
+                        var np = par(nowy);
+                        for (int k = 0; k < stare.Length; k++)
+                        {
+                            var kl = klucz(stare[k], np[k], AnalizaId.Param(mr, k));
+                            if (kl != null) dodatkowe.Add(kl);
+                        }
+                        var kr = klucz(mr.ReturnType.FullName, zw(nowy), AnalizaId.Zwrot(mr));
+                        if (kr != null) dodatkowe.Add(kr);
+                    }
+                }
+        var klucze = new HashSet<string>(KluczeSkryptow);
+        klucze.UnionWith(dodatkowe);
+        var wyniki = PrzerobWiele(new[] { new KeyValuePair<string, byte[]>("skrypt.dll", dane) }, null, FolderGrySkryptow, klucze, PodwojneSkryptow ?? new HashSet<string>());
+        var w = wyniki["skrypt.dll"];
+        if (w.Bajty == null) return null;
+        raport.Add("pełna przeróbka, miejsca AR: " + dodatkowe.Count);
+        foreach (var b in w.Bledy.Take(3)) raport.Add("! " + b);
+        return w.Bajty;
+    }
+
+    private static byte[] PrzerobSkryptProsty(byte[] dane, System.Reflection.Assembly cel, List<string> raport)
     {
         var mod = ModuleDefinition.ReadModule(new MemoryStream(dane), new ReaderParameters { ReadingMode = ReadingMode.Immediate });
         string nazwaCelu = cel.GetName().Name;
