@@ -1,5 +1,7 @@
 # Changelog – Limit Changer
 
+## 1.0.27
+- Full mode + Zoning Adjuster: roads can be built again (GitHub #8). Symptom: with Zoning Adjuster 1.6.2 enabled, building a road failed with "Array index is out of range" in ZoningAdjuster.SegmentData.NoZoning. Cause: Zoning Adjuster creates its per-road table in OnEnabled, before Limit Changer raises the limits, so it stayed at the old size (49,152) and new roads with higher numbers went past it. Fix: Limit Changer enlarges that table to the new limit before the city loads and again after loading; existing Zoning Adjuster settings are kept, Zoning Adjuster itself is not changed. Found from the player's log; not checked in game.
 ## 1.0.26
 - Full mode + RoadMishaps: cars no longer flicker and RoadMishaps no longer throws thousands of "Array index is out of range" errors in its RenderPrefix and AudioPrefix (reported on Discord by TheReal-PotentialMan). Cause: RoadMishaps 1.2.0 keeps vehicle data in about 20 tables sized for 65,536 vehicles (Vehicles.Hazard, PinPos, PullOver, Swerves…), cleared with Array.Clear(…, 65536); in full mode vehicle IDs go up to 262,144, so every car above 65,535 went past the table while being drawn and played. Fix: when adapting RoadMishaps, Limit Changer enlarges these tables, their clearing and the save-guard loop to 262,144 (29 places; RoadMishaps files on disk are not changed permanently). Checked in game: city with 1.4 million citizens, full mode, RoadMishaps on – 0 RoadMishaps errors in the log (the player's log had over 2,000).
 ## 1.0.25

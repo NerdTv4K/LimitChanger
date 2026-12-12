@@ -156,11 +156,13 @@ namespace LimityBezGranic
             try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
             try { ZgodnoscAr.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Roads: " + e.Message); }
             try { Linie.ZgodnoscModow(); } catch (System.Exception e) { Log.Blad("Linie transportu – zgodność modów: " + e.Message); }
+            try { ZgodnoscZoningAdjuster.Dopasuj(); } catch (System.Exception e) { Log.Blad("Zoning Adjuster: " + e.Message); }
         }
 
         public override void OnLevelLoaded(LoadMode mode)
         {
             ZgodnoscTmpe.PoWczytaniu();
+            try { ZgodnoscZoningAdjuster.Dopasuj(); } catch (System.Exception e) { Log.Blad("Zoning Adjuster: " + e.Message); }
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario)
                 return;
             Usun();
