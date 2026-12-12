@@ -8,7 +8,7 @@
     <Nullable>disable</Nullable>
     <Deterministic>true</Deterministic>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.0.25</Version>
+    <Version>1.0.26</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GameManaged>F:\SteamLibrary\steamapps\common\Cities_Skylines\Cities_Data\Managed</GameManaged>
     <ModFolder>$(MSBuildProjectDirectory)\..\wydanie</ModFolder>

@@ -436,6 +436,29 @@ public static class PrzerobkaModu
         return ile + odczyt;
     }
 
+    // RoadMishaps 1.2.0 (Workshop 3825604568): ~20 tablic danych pojazdów na sztywno po 65 536 (Vehicles.Hazard, PinPos…,
+    // PullOver, Swerves), czyszczone Array.Clear(…, 0, 65536) i pętla SaveGuard „i < 65536”. W pełnym trybie pojazdy mają
+    // numery do 262 144 → „Array index is out of range” w RenderPrefix/AudioPrefix przy każdym aucie > 65 535 i miganie aut
+    // (zgłoszenie Discord 12.12, TheReal-PotentialMan). Wszystkie te 65536 to rozmiar „numer pojazdu = indeks”, więc
+    // poszerzamy każde ldc.i4 65536 poza operacjami bitowymi/arytmetyką (65535f w PullOver to ldc.r4 – nie ruszamy).
+    private static int StaleRoadMishaps(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.OpCode.Code != Mono.Cecil.Cil.Code.Ldc_I4 || !(i.Operand is int v) || v != 65536) continue;
+                    var nast = i.Next?.OpCode.Code;
+                    if (nast == Mono.Cecil.Cil.Code.And || nast == Mono.Cecil.Cil.Code.Or || nast == Mono.Cecil.Cil.Code.Xor ||
+                        nast == Mono.Cecil.Cil.Code.Mul || nast == Mono.Cecil.Cil.Code.Div || nast == Mono.Cecil.Cil.Code.Div_Un ||
+                        nast == Mono.Cecil.Cil.Code.Rem || nast == Mono.Cecil.Cil.Code.Rem_Un) continue;
+                    i.Operand = LimitObiektow; ile++;
+                }
+        if (ile > 0) raport.Add("RoadMishaps: tablice pojazdów 65536 → " + LimitObiektow + ": " + ile);
+        return ile;
+    }
+
     // Intersection Marking Tool 1.15: transpiler LoadCustomContent ma na sztywno numery zmiennych z gry 1.21.1
     // (GameObject 47, NetInfo 54, bool 55). W 1.21.2 przesunęły się – podstawiamy numery wyliczone z bieżącej gry
     // (ostatni GameObject przed NetInfo, NetInfo, pierwszy bool po NetInfo). Gdy gra ma stare numery – nic nie zmieniamy.
@@ -769,6 +792,7 @@ public static class PrzerobkaModu
         if (mod.Assembly?.Name.Name == "ImprovedPublicTransport2") return StaleIpt2(mod, raport);
         if (mod.Assembly?.Name.Name == "IntersectionMarkingTool") return StaleImt(mod, raport);
         if (mod.Assembly?.Name.Name == "PropControl") return StalePropControl(mod, raport) + StaleOgolneModu(mod, raport);
+        if (mod.Assembly?.Name.Name == "RoadMishaps") return StaleRoadMishaps(mod, raport) + StaleOgolneModu(mod, raport);
         if (mod.Assembly?.Name.Name != "TrafficManager") return StaleOgolneModu(mod, raport);
         int ile = 0;
         var licz = new Dictionary<int, int>();

@@ -24,6 +24,20 @@ internal static class Program
                             Console.WriteLine(i.Operand + "\t" + t.FullName + "::" + m.Name + "\t" + i.Previous?.OpCode.Code + " | " + i.Next?.OpCode.Code + " " + i.Next?.Next?.OpCode.Code);
             return 0;
         }
+        // Test stałych rozmiarów znanego moda: Typy.exe <gra> <wynik.dll> --stale-modu <mod.dll>
+        if (args.Length >= 4 && args[2] == "--stale-modu")
+        {
+            var md = ModuleDefinition.ReadModule(args[3], new ReaderParameters { AssemblyResolver = resolver });
+            var raport = new System.Collections.Generic.List<string>();
+            var f = typeof(PrzerobkaModu).GetMethod("StaleZnanychModowBezMap", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Console.WriteLine("zmian: " + f.Invoke(null, new object[] { md, raport }));
+            raport.ForEach(Console.WriteLine);
+            int zostalo = AnalizaId.Wszystkie(md.Types).SelectMany(t => t.Methods.Where(x => x.HasBody)).SelectMany(m => m.Body.Instructions)
+                .Count(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4 && (int)i.Operand == 65536);
+            Console.WriteLine("zostało ldc.i4 65536: " + zostalo);
+            md.Write(args[1]);
+            return 0;
+        }
         // Test skryptu Adaptive Roads: Typy.exe <gra> <wynik.dll> --skrypt <skrypt.dll> <przerobiony AdaptiveRoads.dll>
         if (args.Length >= 5 && args[2] == "--skrypt")
         {
