@@ -465,6 +465,33 @@ public static class PrzerobkaModu
     internal static string FolderGry;
     private static int StaleImt(ModuleDefinition mod, List<string> raport)
     {
+        return EnterImt(mod, raport) + ZmienneImt(mod, raport);
+    }
+
+    // GitHub #10: numer punktu IMT = wejście (16 bitów) + indeks << 16 + typ << 24. MarkingPoint.GetEnter robi „(ushort)id”;
+    // po zmianie typu na uint obcięcie znikało i GetEnter zwracał cały numer z indeksem – wklejanie oznaczeń, „cała ulica”
+    // i wczytywanie linii nie znajdowały wejścia. Przywracamy obcięcie do 16 bitów (format zapisu IMT tego wymaga).
+    private static int EnterImt(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types).Where(x => x.Name == "MarkingPoint"))
+            foreach (var m in t.Methods.Where(x => x.HasBody && x.IsStatic && x.Name == "GetEnter" && x.Parameters.Count == 1
+                && x.Parameters[0].ParameterType.FullName == "System.Int32"))
+            {
+                if (m.Body.Instructions.Any(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_U2)) continue;
+                var il = m.Body.GetILProcessor();
+                foreach (var ret in m.Body.Instructions.Where(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ret).ToList())
+                {
+                    il.InsertBefore(ret, Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Conv_U2));
+                    ile++;
+                }
+            }
+        if (ile > 0) raport.Add("IMT: MarkingPoint.GetEnter – przywrócone obcięcie numeru wejścia do 16 bitów (" + ile + ")");
+        return ile;
+    }
+
+    private static int ZmienneImt(ModuleDefinition mod, List<string> raport)
+    {
         if (FolderGry == null) return 0;
         int go, ni, fl;
         try
