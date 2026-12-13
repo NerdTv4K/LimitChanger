@@ -594,6 +594,17 @@ public static class PrzerobkaModu
                 var poszerz = new HashSet<Mono.Cecil.Cil.VariableDefinition>();
                 foreach (var i in m.Body.Instructions)
                 {
+                    // 13.12 (GitHub #9): bufor zapisu liczony jako wielokrotność odcinków – Traffic Congestion Report:
+                    // new byte[221184] (= 6 × 36 864: ushort+byte+ushort+byte na odcinek). Jego tablice na odcinki rosły,
+                    // bufor nie → „Array index is out of range” przy zapisie. Tablica bajtów k × 36 864 (k 3–16) → k × nowy limit.
+                    if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4 && i.Operand is int wb && wb % 36864 == 0 && wb / 36864 >= 3 && wb / 36864 <= 16
+                        && i.Next?.OpCode.Code == Mono.Cecil.Cil.Code.Newarr && ((TypeReference)i.Next.Operand).MetadataType == MetadataType.Byte)
+                    {
+                        i.Operand = wb / 36864 * LimitObiektow;
+                        ile++;
+                        licz[wb] = licz.TryGetValue(wb, out var lb) ? lb + 1 : 1;
+                        continue;
+                    }
                     if (i.OpCode.Code != Mono.Cecil.Cil.Code.Ldc_I4 || !(i.Operand is int v) || !StaleOgolne.TryGetValue(v, out var s)) continue;
                     var nast = i.Next?.OpCode.Code;
                     if (nast == null) continue;

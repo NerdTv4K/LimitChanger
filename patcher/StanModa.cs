@@ -28,6 +28,24 @@ namespace LimityBezGranic.Patch
             return null;
         }
 
+        // Dowolny mod po nazwie folderu (np. HundredTiles w Addons\Mods): wyłączony w grze albo wykluczony w Skyve → powód.
+        public static string PowodFolderu(string daneGry, string folder)
+        {
+            try
+            {
+                var plik = Path.Combine(Path.Combine(daneGry, "Skyve"), "ModConfig.xml");
+                if (File.Exists(plik) && WykluczonyWSkyve(File.ReadAllText(plik), Regex.Escape(folder))) return "wykluczony w Skyve";
+            }
+            catch { }
+            try
+            {
+                var plik = Path.Combine(daneGry, "userGameState.cgs");
+                if (File.Exists(plik) && WylaczonyWGrze(plik, Regex.Escape(folder), false)) return "wyłączony w Menedżerze zawartości";
+            }
+            catch { }
+            return null;
+        }
+
         // Odsubskrybowany: Steam usuwa mod ze swojego spisu (workshop\appworkshop_255710.acf), ale folder z plikiem .ipatch
         // potrafi zostać na dysku, a Patch Loader uruchamia wszystko, co znajdzie – gra była przerobiona bez moda.
         // Brak spisu albo nieczytelny = nie wiadomo (false). Kopia lokalna moda (Addons\Mods, Files\Mods) = mod jest.
@@ -63,7 +81,8 @@ namespace LimityBezGranic.Patch
 
         // Klucze gry: „<folder moda><skrót ścieżki>.enabled”. Skrót zależy od ścieżki, więc mogą zostać stare wpisy:
         // wyłączony = jest wpis i ŻADEN nie mówi „włączony”. Kopia lokalna (LimityBezGranic…) też liczy się jako włączona.
-        public static bool WylaczonyWGrze(string plik, string idModa)
+        public static bool WylaczonyWGrze(string plik, string idModa) { return WylaczonyWGrze(plik, idModa, true); }
+        public static bool WylaczonyWGrze(string plik, string idModa, bool nasz)
         {
             bool jest = false;
             using (var fs = new FileStream(plik, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -72,7 +91,7 @@ namespace LimityBezGranic.Patch
                 if (r.ReadByte() != 'C' || r.ReadByte() != 'G' || r.ReadByte() != 'S' || r.ReadByte() != 'F') return false;
                 if (r.ReadUInt16() < 2) return false;
                 for (int n = r.ReadInt32(); n > 0; n--) { r.ReadString(); r.ReadInt32(); }
-                var wzor = new Regex("^(" + idModa + @"|LimityBezGranic)-?\d+\.enabled$");
+                var wzor = new Regex("^(" + idModa + (nasz ? "|LimityBezGranic" : "") + @")-?\d+\.enabled$");
                 for (int n = r.ReadInt32(); n > 0; n--)
                 {
                     var klucz = r.ReadString();

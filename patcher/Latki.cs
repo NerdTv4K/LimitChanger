@@ -24,9 +24,37 @@ namespace LimityBezGranic.Patch
             {
                 if (!ModWlaczony) return false;
                 var f = Path.Combine(p.AppDataPath, NazwaPlikuZgody);
-                return File.Exists(f) && File.ReadAllText(f).Trim().Equals("tak", StringComparison.OrdinalIgnoreCase);
+                if (!(File.Exists(f) && File.ReadAllText(f).Trim().Equals("tak", StringComparison.OrdinalIgnoreCase))) return false;
+                if (HundredTiles(p)) { Log("HundredTiles włączony – pełny tryb niedostępny (HundredTiles wymaga niezmienionego kodu gry), gra i mody bez zmian."); return false; }
+                return true;
             }
             catch { return false; }
+        }
+
+        // 12.12 (vila): HundredTiles przy starcie porównuje 405 metod gry z kodem czystej gry (sygnatura + IL). Pełny tryb
+        // zmienia numery ushort → uint w sygnaturach (np. AirportAuxBuildingAI.FindRoadAccess), więc HundredTiles przerywał
+        // wczytanie miasta („Reviewed method signature missing”). Jego kod jest w plikach .bin z sumami SHA256 – nie da się
+        // go dopasować. Przy włączonym HundredTiles zostaje tryb lekki: gra bez zmian, DLL modów przywrócone do oryginałów.
+        private static bool? ht;
+        internal static bool HundredTiles(IPaths p)
+        {
+            if (ht != null) return ht.Value;
+            ht = false;
+            try
+            {
+                var dane = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Colossal Order\\Cities_Skylines");
+                foreach (var baza in new[] { p.WorkshopModsPath, p.AppDataModsPath, p.FilesModsPath })
+                {
+                    if (string.IsNullOrEmpty(baza) || !Directory.Exists(baza)) continue;
+                    foreach (var folder in Directory.GetDirectories(baza))
+                    {
+                        if (!File.Exists(Path.Combine(folder, "HundredTiles.Loader.dll"))) continue;
+                        if (StanModa.PowodFolderu(dane, Path.GetFileName(folder)) == null) { ht = true; return true; }
+                    }
+                }
+            }
+            catch { }
+            return false;
         }
 
         // Czy sam mod jest włączony. Patch Loader uruchamia .ipatch także z modów wyłączonych i wykluczonych w Skyve

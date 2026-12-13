@@ -38,10 +38,12 @@ namespace LimityBezGranic
         internal static void Zastosuj()
         {
             // Inne mody od limitu drzew łatają te same metody – dwie łatki naraz psują renderowanie drzew.
-            foreach (string zestaw in new[] { "TreeControl", "TreeUnlimiter" })
+            // 12.12 (vila): HundredTiles zapisuje drzewa po swojemu (pozycje poza mapą 25 kafli) w łatkach na
+            // TreeManager.Data – nasze podmieniające prefiksy wyłączały jego zapis i blokowały zapis miasta.
+            foreach (string zestaw in new[] { "TreeControl", "TreeUnlimiter", "HundredTiles.Loader" })
                 if (Latki.WlaczonyZestaw(zestaw))
                 {
-                    ObcyMod = zestaw == "TreeUnlimiter" ? "Unlimited Trees" : "Tree Control";
+                    ObcyMod = zestaw == "TreeUnlimiter" ? "Unlimited Trees" : zestaw == "TreeControl" ? "Tree Control" : "HundredTiles";
                     string uwaga = Jezyk.T("uwaga_drzewa", ObcyMod);
                     if (!Siatka.Uwagi.Contains(uwaga)) Siatka.Uwagi.Add(uwaga);
                     Log.Info(uwaga);

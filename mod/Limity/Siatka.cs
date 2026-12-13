@@ -133,7 +133,14 @@ namespace LimityBezGranic
             Latki.Zaloz(typeof(NetManager.Data), "Deserialize", typeof(Siatka), nameof(PrzedSiecia), nameof(PoSieci));
             Latki.Zaloz(typeof(ZoneManager.Data), "Deserialize", typeof(Siatka), nameof(PrzedBlokami), nameof(PoBlokach));
             Latki.Zaloz(typeof(LoadingManager), "LoadLevelComplete", typeof(Siatka), nameof(UstawZnaczniki), null);
-            try { ZalozOdczytMnc(); } catch (Exception e) { Log.Blad("More Network Capacity (odczyt prądu/wody): " + e.Message); }
+            // 12.12 (vila): HundredTiles blokuje zapis miasta, gdy nieznany mod ma transpiler na ElectricityManager/
+            // WaterManager.Data.Deserialize (jego własne łatki zapisu). HundredTiles ma własny odczyt More Network Capacity.
+            if (Latki.WlaczonyZestaw("HundredTiles.Loader"))
+            {
+                Log.Info("HundredTiles: odczyt More Network Capacity zostawiony jemu.");
+                if (Zgoda.Udzielona && !Gra.Przerobiona) { string u = Jezyk.T("uwaga_ht"); if (!Uwagi.Contains(u)) Uwagi.Add(u); }
+            }
+            else try { ZalozOdczytMnc(); } catch (Exception e) { Log.Blad("More Network Capacity (odczyt prądu/wody): " + e.Message); }
             if (Wezly)
             {
                 Latki.Zaloz(typeof(ElectricityManager.Data), "Deserialize", typeof(Siatka), null, nameof(PoPradzie));
