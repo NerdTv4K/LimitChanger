@@ -76,6 +76,7 @@ public static class PrzerobkaModu
         resolver.AddSearchDirectory(folderGry);
         if (folderModa != null) resolver.AddSearchDirectory(folderModa);
         var moduly = new List<KeyValuePair<string, ModuleDefinition>>();
+        var bezGry = new List<KeyValuePair<string, ModuleDefinition>>();
         foreach (var p in pliki)
         {
             wyniki[p.Key] = new Wynik();
@@ -85,8 +86,27 @@ public static class PrzerobkaModu
                 var mod = ModuleDefinition.ReadModule(new MemoryStream(p.Value), new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate });
                 // Mod bez odwołań do Assembly-CSharp i ICities nie wymaga przeróbki.
                 if (mod.AssemblyReferences.Any(r => r.Name == "Assembly-CSharp" || r.Name == "ICities")) moduly.Add(new KeyValuePair<string, ModuleDefinition>(p.Key, mod));
+                else bezGry.Add(new KeyValuePair<string, ModuleDefinition>(p.Key, mod));
             }
             catch (Exception e) { wyniki[p.Key].Bledy.Add("Odczyt: " + e.Message); }
+        }
+        // 13.12 (Discord, war4sure; Commuter Destination 2475986859): DLL tego samego moda BEZ odwołań do gry, z którego
+        // korzysta przerabiany DLL (CommuterDestination.Core z interfejsem IGameBridge(ushort …)), też musi wejść do
+        // przeróbki – inaczej implementacja w CS1 dostaje uint, interfejs zostaje z ushort i Mono odrzuca klasę
+        // („TypeLoadException: Could not load type Bridge”), a mod nie ma instancji (UnifiedUI wywracał się na tym przy
+        // tworzeniu przycisków Pickera i innych modów).
+        for (bool dodano = moduly.Count > 0; dodano;)
+        {
+            dodano = false;
+            var uzywane = new HashSet<string>(moduly.SelectMany(m => m.Value.AssemblyReferences.Select(r => r.Name)));
+            // Tylko biblioteki samego moda (wspólny przedrostek nazwy: CommuterDestination.Core ↔ CommuterDestination.CS1),
+            // nie dołączone cudze (Newtonsoft, Harmony…), których sygnatur nie wolno zmieniać.
+            var przedrostki = new HashSet<string>(moduly.Where(m => m.Value.Assembly != null).Select(m => m.Value.Assembly.Name.Name.Split('.')[0]));
+            foreach (var b in bezGry.ToList())
+                if (b.Value.Assembly != null && uzywane.Contains(b.Value.Assembly.Name.Name) && przedrostki.Contains(b.Value.Assembly.Name.Name.Split('.')[0]))
+                {
+                    moduly.Add(b); bezGry.Remove(b); dodano = true;
+                }
         }
         if (moduly.Count == 0) return wyniki;
 

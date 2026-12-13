@@ -1,4 +1,4 @@
-﻿using CitiesHarmony.API;
+using CitiesHarmony.API;
 using ICities;
 using UnityEngine;
 
@@ -158,12 +158,14 @@ namespace LimityBezGranic
             try { ZgodnoscAr.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Roads: " + e.Message); }
             try { Linie.ZgodnoscModow(); } catch (System.Exception e) { Log.Blad("Linie transportu – zgodność modów: " + e.Message); }
             try { ZgodnoscZoningAdjuster.Dopasuj(); } catch (System.Exception e) { Log.Blad("Zoning Adjuster: " + e.Message); }
+            try { ZgodnoscCalmCity.Dopasuj(); } catch (System.Exception e) { Log.Blad("Calm City Simulation: " + e.Message); }
         }
 
         public override void OnLevelLoaded(LoadMode mode)
         {
             ZgodnoscTmpe.PoWczytaniu();
             try { ZgodnoscZoningAdjuster.Dopasuj(); } catch (System.Exception e) { Log.Blad("Zoning Adjuster: " + e.Message); }
+            try { ZgodnoscCalmCity.Dopasuj(); } catch (System.Exception e) { Log.Blad("Calm City Simulation: " + e.Message); }
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario)
                 return;
             Usun();
