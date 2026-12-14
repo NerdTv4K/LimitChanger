@@ -47,7 +47,10 @@ namespace LimityBezGranic
                 st.Position = poz;
                 var b = new byte[4];
                 if (st.Read(b, 0, 4) != 4) return null;
-                return BitConverter.ToUInt32(b, 0);
+                // 14.12 (GitHub #7, 1.0.30): KianCommons SimpleDataSerializer zapisuje liczby BIG-endian (najstarszy bajt
+                // pierwszy). Wcześniej czytaliśmy little-endian (BitConverter) – liczba pasów 1 wychodziła 16 777 216, więc
+                // żaden rozmiar z pasami AN nie był rozpoznawany (przechodziło tylko n = 0).
+                return (uint)(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]);
             }
             finally { st.Position = stara; }
         }
