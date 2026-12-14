@@ -777,13 +777,41 @@ public sealed class AnalizaId
         var mr = (MethodReference)i.Operand;
         int n = mr.Parameters.Count;
         // Delegat: ldftn M; newobj D::.ctor → M ma tę samą sygnaturę co D.Invoke.
+        // Delegat generyczny (Func<ushort,…>, Action<…>, Predicate<…>): parametr Invoke „T” to NIE jedno miejsce na cały moduł –
+        // inaczej wszystkie lambdy Func<ushort,…> w modzie łączyły się ze sobą (TLM: lambda na numerach linii poszerzona do
+        // uint przez inną lambdę na numerach budynków → ArrayTypeMismatchException w panelu pobliskich linii, GitHub #7).
+        // Każdy taki delegat dostaje własne miejsce DG (jak kolekcja: element j = argument generyczny j), a metoda generyczna,
+        // do której trafia (Select, Where…), łączy je ze swoimi parametrami generycznymi.
+        string dgSlot = null;
         if (i.OpCode.Code == Code.Newobj && i.Previous != null && (i.Previous.OpCode.Code == Code.Ldftn || i.Previous.OpCode.Code == Code.Ldvirtftn))
         {
             try
             {
                 var invoke = mr.DeclaringType.Resolve()?.Methods.FirstOrDefault(x => x.Name == "Invoke");
                 var cel = (MethodReference)i.Previous.Operand;
-                if (invoke != null && invoke.Parameters.Count == cel.Parameters.Count) PolaczSygnatury(cel, invoke);
+                if (invoke != null && invoke.Parameters.Count == cel.Parameters.Count)
+                {
+                    if (mr.DeclaringType is GenericInstanceType dgt && Kolekcja(dgt))
+                    {
+                        dgSlot = "DG:" + Kontekst;
+                        ZanotujTyp(dgSlot, dgt);
+                        for (int k = 0; k < cel.Parameters.Count; k++)
+                        {
+                            var tc = cel.Parameters[k].ParameterType;
+                            if (!Sledzony(tc)) continue;
+                            ZanotujTyp(Param(cel, k), tc);
+                            if (invoke.Parameters[k].ParameterType is GenericParameter gp) Polacz(Param(cel, k), EK(dgSlot, gp.Position));
+                            else Polacz(Param(cel, k), Param(invoke, k));
+                        }
+                        if (Sledzony(cel.ReturnType))
+                        {
+                            ZanotujTyp(Zwrot(cel), cel.ReturnType);
+                            if (invoke.ReturnType is GenericParameter rgp) Polacz(Zwrot(cel), EK(dgSlot, rgp.Position));
+                            else Polacz(Zwrot(cel), Zwrot(invoke));
+                        }
+                    }
+                    else PolaczSygnatury(cel, invoke);
+                }
             }
             catch { }
         }
@@ -885,7 +913,7 @@ public sealed class AnalizaId
                                 foreach (var x in arg[k].Sloty)
                                     { if (JestKolekcja(x)) Polacz(EK(x, j), EK(c, jgp.Position)); else if (JestTablicaSlot(x) || JestTablicaKolekcji(x)) Polacz(Element(x), EK(c, jgp.Position)); }
             }
-            if (i.OpCode.Code == Code.Newobj) { var w0 = Ze(obiekty.FirstOrDefault()); w0.Zrodla.Add(i); s.W.Add(w0); return; }
+            if (i.OpCode.Code == Code.Newobj) { var w0 = Ze(dgSlot ?? obiekty.FirstOrDefault()); w0.Zrodla.Add(i); s.W.Add(w0); return; }
             if (mr.ReturnType.MetadataType == MetadataType.Void) return;
             var wynik = new Wartosc();
             var rt = mr.ReturnType;

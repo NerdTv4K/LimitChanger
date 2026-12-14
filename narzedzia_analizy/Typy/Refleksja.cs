@@ -44,9 +44,79 @@ public static class Refleksja
     private static bool Poszerzony(AnalizaId a, MethodDefinition m, int k) =>
         k < m.Parameters.Count && AnalizaId.Ushort(m.Parameters[k].ParameterType) && a.DoPoszerzenia(AnalizaId.Param(m, k));
 
-    private static int PoprawKod(MethodDefinition m, AnalizaId a, TypeReference u32, List<string> raport)
+    // Porównanie typu parametru znalezionej metody z typeof(ushort):
+    //   foreach (var m in typeof(NetSegment).GetMethods(…)) if (m.GetParameters()[1].ParameterType != typeof(ushort)) continue;
+    // (Light and Shade: NetSegment.RenderInstance „the private 5-argument one” – GitHub #7). W pełnym trybie numer w metodzie
+    // gry jest uint, więc mod jej nie znajdował. Po get_ParameterType wstawiamy: uint → traktuj jak ushort
+    //   dup; ldtoken uint32; GetTypeFromHandle; ceq; brfalse L; pop; ldtoken uint16; GetTypeFromHandle; L: (dalej jak było)
+    // Tylko przy bezpośrednim porównaniu z typeof(ushort) (ceq, beq, bne.un, op_Equality/op_Inequality, Equals).
+    private static int PoprawPorownaniaTypow(MethodDefinition m, TypeReference u32, List<string> raport)
     {
         int ile = 0;
+        var ins = m.Body.Instructions;
+        for (int i = 1; i + 2 < ins.Count; i++)
+        {
+            var pt = ins[i - 1];
+            if (!(pt.OpCode.Code == Code.Callvirt || pt.OpCode.Code == Code.Call) || !(pt.Operand is MethodReference pm) ||
+                pm.Name != "get_ParameterType" || pm.DeclaringType.FullName != "System.Reflection.ParameterInfo") continue;
+            if (ins[i].OpCode.Code != Code.Ldtoken || !(ins[i].Operand is TypeReference tr) || tr.MetadataType != MetadataType.UInt16) continue;
+            if (!(ins[i + 1].Operand is MethodReference gt) || gt.Name != "GetTypeFromHandle") continue;
+            var c = ins[i + 2];
+            bool porownanie = c.OpCode.Code == Code.Ceq || c.OpCode.Code == Code.Beq || c.OpCode.Code == Code.Beq_S ||
+                              c.OpCode.Code == Code.Bne_Un || c.OpCode.Code == Code.Bne_Un_S ||
+                              (c.Operand is MethodReference op && (op.Name == "op_Equality" || op.Name == "op_Inequality" || op.Name == "Equals"));
+            if (!porownanie) continue;
+            if (ile == 0) DlugieSkoki(m);
+            var il = m.Body.GetILProcessor();
+            var cel = ins[i];
+            var nowe = new[]
+            {
+                il.Create(OpCodes.Dup),
+                il.Create(OpCodes.Ldtoken, u32),
+                il.Create(OpCodes.Call, gt),
+                il.Create(OpCodes.Ceq),
+                il.Create(OpCodes.Brfalse, cel),
+                il.Create(OpCodes.Pop),
+                il.Create(OpCodes.Ldtoken, tr),
+                il.Create(OpCodes.Call, gt),
+            };
+            var po = pt;
+            foreach (var x in nowe) { il.InsertAfter(po, x); po = x; }
+            i += nowe.Length + 2;
+            ile++;
+            raport.Add("Refleksja: typ parametru porównywany z typeof(ushort) – uint też pasuje (" + m.DeclaringType.Name + "." + m.Name + ")");
+        }
+        return ile;
+    }
+
+    // Krótkie skoki (±127 bajtów) → długie, zanim wstawimy instrukcje (inaczej przesunięcie mogłoby nie zmieścić się w bajcie).
+    private static void DlugieSkoki(MethodDefinition m)
+    {
+        foreach (var x in m.Body.Instructions)
+        {
+            switch (x.OpCode.Code)
+            {
+                case Code.Br_S: x.OpCode = OpCodes.Br; break;
+                case Code.Brfalse_S: x.OpCode = OpCodes.Brfalse; break;
+                case Code.Brtrue_S: x.OpCode = OpCodes.Brtrue; break;
+                case Code.Beq_S: x.OpCode = OpCodes.Beq; break;
+                case Code.Bge_S: x.OpCode = OpCodes.Bge; break;
+                case Code.Bgt_S: x.OpCode = OpCodes.Bgt; break;
+                case Code.Ble_S: x.OpCode = OpCodes.Ble; break;
+                case Code.Blt_S: x.OpCode = OpCodes.Blt; break;
+                case Code.Bne_Un_S: x.OpCode = OpCodes.Bne_Un; break;
+                case Code.Bge_Un_S: x.OpCode = OpCodes.Bge_Un; break;
+                case Code.Bgt_Un_S: x.OpCode = OpCodes.Bgt_Un; break;
+                case Code.Ble_Un_S: x.OpCode = OpCodes.Ble_Un; break;
+                case Code.Blt_Un_S: x.OpCode = OpCodes.Blt_Un; break;
+                case Code.Leave_S: x.OpCode = OpCodes.Leave; break;
+            }
+        }
+    }
+
+    private static int PoprawKod(MethodDefinition m, AnalizaId a, TypeReference u32, List<string> raport)
+    {
+        int ile = PoprawPorownaniaTypow(m, u32, raport);
         var ins = m.Body.Instructions;
         for (int i = 0; i + 2 < ins.Count; i++)
         {

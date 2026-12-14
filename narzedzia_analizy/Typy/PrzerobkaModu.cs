@@ -456,6 +456,23 @@ public static class PrzerobkaModu
         return ile + odczyt;
     }
 
+    // Light and Shade (Workshop 3852056941, RealLight): tablice „numer = indeks” na sztywno po 65 536 –
+    // ImtFar.SegmentPass/NodePass (numery odcinków/węzłów; łatka NetSegment/NetNode.RenderInstance) i
+    // VehicleLights.Effect _seen/_brake/_beam/_clear (numery pojazdów). W pełnym trybie numery sięgają 262 144 →
+    // „Array index is out of range”. Zmieniamy tylko „ldc.i4 65536; newarr” w tych dwóch klasach (inne 65536 w modzie to
+    // tekstura 256×256, porcje drzew, flagi – zostają). GitHub #7 (wkmyeve).
+    private static int StaleLightAndShade(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types).Where(x => x.FullName.StartsWith("RealLight.") && (x.Name == "ImtFar" || x.FullName.Contains("VehicleLights"))))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+                foreach (var i in m.Body.Instructions)
+                    if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4 && i.Operand is int v && v == 65536 && i.Next?.OpCode.Code == Mono.Cecil.Cil.Code.Newarr)
+                    { i.Operand = LimitObiektow; ile++; }
+        if (ile > 0) raport.Add("Light and Shade: tablice numerów 65536 → " + LimitObiektow + ": " + ile);
+        return ile;
+    }
+
     // RoadMishaps 1.2.0 (Workshop 3825604568): ~20 tablic danych pojazdów na sztywno po 65 536 (Vehicles.Hazard, PinPos…,
     // PullOver, Swerves), czyszczone Array.Clear(…, 0, 65536) i pętla SaveGuard „i < 65536”. W pełnym trybie pojazdy mają
     // numery do 262 144 → „Array index is out of range” w RenderPrefix/AudioPrefix przy każdym aucie > 65 535 i miganie aut
@@ -851,6 +868,7 @@ public static class PrzerobkaModu
         if (mod.Assembly?.Name.Name == "IntersectionMarkingTool") return StaleImt(mod, raport);
         if (mod.Assembly?.Name.Name == "PropControl") return StalePropControl(mod, raport) + StaleOgolneModu(mod, raport);
         if (mod.Assembly?.Name.Name == "RoadMishaps") return StaleRoadMishaps(mod, raport) + StaleOgolneModu(mod, raport);
+        if (mod.Assembly?.Name.Name == "LightAndShade") return StaleLightAndShade(mod, raport) + StaleOgolneModu(mod, raport);
         if (mod.Assembly?.Name.Name != "TrafficManager") return StaleOgolneModu(mod, raport);
         int ile = 0;
         var licz = new Dictionary<int, int>();
