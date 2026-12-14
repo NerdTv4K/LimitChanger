@@ -307,6 +307,7 @@ namespace LimityBezGranic
                 foreach (var typ in typy)
                 {
                     if (typ == null) continue;
+                    if (typ.Name == "CachedTransportLineData") PowiekszZamkiIPT(typ);
                     foreach (var r in RegulyModow)
                     {
                         if (typ.Name != r.Klasa) continue;
@@ -338,6 +339,26 @@ namespace LimityBezGranic
                     Log.Blad("Linie transportu – nie udało się dostosować " + m.DeclaringType?.Name + "." + m.Name + ": " + e.Message);
                 }
             }
+        }
+
+        // IPT 4: kolejki pojazdów linii chronione tablicą zamków `QueueLocks = new object[256]` (pole statyczne, tworzone przy
+        // pierwszym użyciu klasy – podmiana stałej w .cctor mogłaby przyjść za późno). Linie ≥ 256 wychodziły poza nią
+        // (IndexOutOfRange w Dequeue/EnqueuedVehiclesCount). Dokładamy zamki do 512, istniejące zostają te same.
+        private static void PowiekszZamkiIPT(Type typ)
+        {
+            try
+            {
+                var pole = typ.GetField("QueueLocks", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                if (pole == null || pole.FieldType != typeof(object[])) return;
+                var stare = pole.GetValue(null) as object[];
+                int n = stare?.Length ?? 0;
+                if (n >= (int)Maks) return;
+                var nowe = new object[Maks];
+                for (int i = 0; i < nowe.Length; i++) nowe[i] = i < n ? stare[i] : new object();
+                pole.SetValue(null, nowe);
+                Log.Info("Linie transportu – zgodność: " + typ.Assembly.GetName().Name + " CachedTransportLineData.QueueLocks " + n + " → " + Maks);
+            }
+            catch (Exception e) { Log.Blad("Linie transportu – nie udało się powiększyć zamków kolejek IPT: " + e.Message); }
         }
 
         internal static IEnumerable<CodeInstruction> TranspilerModow(System.Reflection.MethodBase __originalMethod, IEnumerable<CodeInstruction> instructions)

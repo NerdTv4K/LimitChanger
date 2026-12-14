@@ -133,6 +133,7 @@ namespace LimityBezGranic.Patch
                 klucze.Remove(AnalizaId.Korzen);
                 PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
                 PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(a, mod, icities.MainModule);
+                PrzerobkaModu.NazwyZwrotowLatek = Obiekty.NazwyZwrotow(a, mod, icities.MainModule);
                 PrzerobkaModu.TypyLatek = new HashSet<string>(Obiekty.Typy);
                 var przer = new PrzerabiaczId(mod, a);
                 przer.Wykonaj();
@@ -296,6 +297,7 @@ namespace LimityBezGranic.Patch
                 klucze.Remove(AnalizaId.Korzen);
                 PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
                 PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(a, gra, ic);
+                PrzerobkaModu.NazwyZwrotowLatek = Obiekty.NazwyZwrotow(a, gra, ic);
                 PrzerobkaModu.TypyLatek = new HashSet<string>(Obiekty.Typy);
                 PrzerobkaModu.FolderyModow.Clear();
                 foreach (var f in new[] { gamePaths.WorkshopModsPath, gamePaths.AppDataModsPath, gamePaths.FilesModsPath })

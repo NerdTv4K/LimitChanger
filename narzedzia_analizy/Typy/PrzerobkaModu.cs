@@ -22,6 +22,7 @@ public static class PrzerobkaModu
     public static AnalizaId OstatniaAnaliza; // do diagnostyki
     public static HashSet<string> NazwyLatek = Postacie.NazwyParametrow;
     public static HashSet<string> TypyLatek = new HashSet<string> { "CitizenInstance" };
+    public static HashSet<string> NazwyZwrotowLatek = new HashSet<string>();
     private static Dictionary<string, string> indeks;
 
     private sealed class Resolver : DefaultAssemblyResolver
@@ -1066,6 +1067,13 @@ public static class PrzerobkaModu
         return nazwyBezWielkosci;
     }
 
+    private static string PrzyrostekLatki(string nazwa)
+    {
+        foreach (var p in new[] { "Prefix", "Postfix", "Finalizer" })
+            if (nazwa.Length > p.Length && nazwa.EndsWith(p, StringComparison.Ordinal)) return nazwa.Substring(0, nazwa.Length - p.Length);
+        return null;
+    }
+
     // Łatki Harmony: parametry ushort nazwane jak numer postaci w grze (Harmony wiąże je po nazwie z oryginałem).
     private static void ZiarnaLatek(AnalizaId a, ModuleDefinition mod)
     {
@@ -1075,10 +1083,18 @@ public static class PrzerobkaModu
                 // Delegaty też: mody wiążą je przez refleksję z metodami gry (AccessTools.MethodDelegate, Delegate.CreateDelegate –
                 // np. TM:PE FindParkingSpaceRoadSideDelegate(ushort ignoreParked…)); typy parametrów muszą się zgadzać z poszerzoną grą.
                 bool delegat = (m.Name == "Invoke" || m.Name == "BeginInvoke") && t.BaseType?.FullName == "System.MulticastDelegate";
-                bool latka = delegat || m.Name == "Prefix" || m.Name == "Postfix" || m.Name == "Finalizer" ||
+                // Łatki zakładane własnym pomocnikiem (IPT 4: PatchUtil.Patch(…, nameof(GetNextStopPrefix))) – bez atrybutu,
+                // nazwane „<metoda gry>Prefix/Postfix/Finalizer”.
+                string oryginal = PrzyrostekLatki(m.Name);
+                bool latka = delegat || m.Name == "Prefix" || m.Name == "Postfix" || m.Name == "Finalizer" || oryginal != null ||
                              m.CustomAttributes.Any(c => c.AttributeType.Name.StartsWith("Harmony")) ||
                              m.Parameters.Any(p => TypyLatek.Contains(p.ParameterType.GetElementType().Name));
                 if (!latka) continue;
+                // __result: typ zwracany oryginału – tylko gdy nazwa metody gry jednoznacznie zwraca numer obiektu.
+                if (oryginal != null && NazwyZwrotowLatek.Contains(oryginal))
+                    for (int i = 0; i < m.Parameters.Count; i++)
+                        if (m.Parameters[i].Name == "__result" && AnalizaId.Ushort(m.Parameters[i].ParameterType))
+                            a.Polacz(AnalizaId.Param(m, i), AnalizaId.Korzen);
                 for (int i = 0; i < m.Parameters.Count; i++)
                     if (AnalizaId.Ushort(m.Parameters[i].ParameterType) &&
                         (NazwyLatek.Contains(m.Parameters[i].Name) || (delegat && NazwyBezWielkosci().Contains(m.Parameters[i].Name ?? ""))))

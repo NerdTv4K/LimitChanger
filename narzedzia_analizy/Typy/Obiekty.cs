@@ -82,6 +82,25 @@ public static class Obiekty
         return w;
     }
 
+    // Nazwy metod gry zwracających ushort, który (prawie) zawsze jest numerem obiektu (TransportLine.GetNextStop…).
+    // Łatka nazwana „<metoda>Prefix/Postfix” z parametrem ref ushort __result musi wtedy dostać typ poszerzonej gry.
+    public static HashSet<string> NazwyZwrotow(AnalizaId a, params Mono.Cecil.ModuleDefinition[] moduly)
+    {
+        var id = new Dictionary<string, int>(); var wszystkie = new Dictionary<string, int>();
+        foreach (var mod in moduly)
+            foreach (var t in AnalizaId.Wszystkie(mod.Types))
+                foreach (var m in t.Methods)
+                {
+                    if (!AnalizaId.Ushort(m.ReturnType)) continue;
+                    wszystkie[m.Name] = (wszystkie.TryGetValue(m.Name, out var n) ? n : 0) + 1;
+                    if (a.DoPoszerzenia(AnalizaId.Zwrot(m))) id[m.Name] = (id.TryGetValue(m.Name, out var k) ? k : 0) + 1;
+                }
+        var w = new HashSet<string>();
+        foreach (var kv in id)
+            if (kv.Value == wszystkie[kv.Key]) w.Add(kv.Key);
+        return w;
+    }
+
     // Gra + ICities (interfejsy i klasy bazowe dla modów: OnBuildingCreated(ushort), GetRandomBuilding, RoadJunctionHandler…).
     public static AnalizaId AnalizujGre(Mono.Cecil.ModuleDefinition gra, params Mono.Cecil.ModuleDefinition[] inne)
     {

@@ -59,6 +59,7 @@ internal static class Program
                 PrzerobkaModu.FolderGrySkryptow = katalog;
                 PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
                 PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(g, modul, ic);
+                PrzerobkaModu.NazwyZwrotowLatek = Obiekty.NazwyZwrotow(g, modul, ic);
                 PrzerobkaModu.TypyLatek = new System.Collections.Generic.HashSet<string>(Obiekty.Typy);
                 PrzerobkaModu.FolderyModow.Add(Path.GetDirectoryName(args[4]));
             }
@@ -77,6 +78,7 @@ internal static class Program
             PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
             PrzerobkaModu.FolderyModow.Add(Path.GetDirectoryName(args[3].TrimEnd('\\')));
             PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(g, modul, ic);
+            PrzerobkaModu.NazwyZwrotowLatek = Obiekty.NazwyZwrotow(g, modul, ic);
             PrzerobkaModu.TypyLatek = new System.Collections.Generic.HashSet<string>(Obiekty.Typy);
             var pliki = Directory.GetFiles(args[3], "*.dll").Select(d => new System.Collections.Generic.KeyValuePair<string, byte[]>(d, File.ReadAllBytes(d))).ToList();
             var wyn = PrzerobkaModu.PrzerobWiele(pliki, args[3], Path.GetDirectoryName(args[0]), kl, new System.Collections.Generic.HashSet<string>());
@@ -97,6 +99,7 @@ internal static class Program
             PrzerobkaModu.NowaAnaliza = Obiekty.NowaAnaliza;
             PrzerobkaModu.FolderyModow.Add(args[3]);
             PrzerobkaModu.NazwyLatek = Obiekty.NazwyParametrow(g, modul, ic);
+            PrzerobkaModu.NazwyZwrotowLatek = Obiekty.NazwyZwrotow(g, modul, ic);
             PrzerobkaModu.TypyLatek = new System.Collections.Generic.HashSet<string>(Obiekty.Typy);
             System.Threading.Tasks.Parallel.ForEach(Directory.GetDirectories(args[3]), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 1 }, folder =>
             {
