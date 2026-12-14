@@ -894,6 +894,16 @@ public sealed class AnalizaId
                 if (!delegat) obiekty = new HashSet<string> { nw };
             }
             else if (kol.GenericArguments.Count == 1 && kol.GenericArguments[0] is GenericInstanceType) obiekty = new HashSet<string>(obiekty.Select(JakoPary));
+            // „kolekcja ?? new ushort[0]” (AN LaneHelpers.GetSimilarLanes): tablica i kolekcja spotykają się na stosie
+            // przed wywołaniem IEnumerable<T> – element tablicy = element kolekcji, inaczej zostaje ushort[]
+            // podawane tam, gdzie po poszerzeniu oczekiwane jest IEnumerable<uint>.
+            if (kol.GenericArguments.Count == 1 && i.OpCode.Code != Code.Newobj)
+            {
+                var kolO = obiekty.Where(JestKolekcja).ToList();
+                if (kolO.Count > 0)
+                    foreach (var x in obiekty.ToList())
+                        if (JestTablicaSlot(x)) foreach (var c in kolO) Polacz(Element(x), EK(c, 0));
+            }
             Dopisz(NaKolekcji, i, obiekty);
             for (int k = 0; k < n; k++)
             {
@@ -999,7 +1009,14 @@ public sealed class AnalizaId
             ZanotujTyp(r, mr.ReturnType);
             s.W.Add(Ze(r));
         }
-        else s.W.Add(new Wartosc());
+        else
+        {
+            // Wynik typu iteratora z IEnumerable<ushort> (np. KianCommons NetUtil.IterateSegments → NodeSegmentIterator):
+            // miejsce „TI:<typ>”, inaczej przekazanie go do Select<ushort,…>/ToList<ushort> nie łączy się z jego elementami –
+            // typ dostaje IEnumerable<uint>, a wywołanie zostaje przy <ushort> (Mono wysypuje grę przy wywołaniu interfejsu).
+            var ti = SlotInterfejsow(mr.ReturnType);
+            s.W.Add(ti == null ? new Wartosc() : Ze(ti));
+        }
     }
 
     private static int IndeksArg(MethodDefinition m, Instruction i)

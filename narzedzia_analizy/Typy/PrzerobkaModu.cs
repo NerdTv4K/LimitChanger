@@ -648,9 +648,46 @@ public static class PrzerobkaModu
         return null;
     }
 
+    // KianCommons.FastSegmentList (Adaptive Networks, Node Controller…): numery odcinków w „fixed ushort segments_[8]”.
+    // Po poszerzeniu Add/indeksator mają uint, ale zapis/odczyt bufora zostaje 16-bitowy (stind.i2/ldind.u2, krok 2),
+    // więc odcinek o numerze > 65 535 wracał obcięty (inny odcinek – złe połączenia pasów DirectConnect).
+    // Bufor → 8 × uint (32 bajty), krok 4, stind.i4/ldind.u4.
+    private static int KianFastSegmentList(ModuleDefinition mod, List<string> raport)
+    {
+        int ile = 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types).Where(x => x.FullName == "KianCommons.FastSegmentList"))
+        {
+            var bufor = t.NestedTypes.FirstOrDefault(x => x.Name.EndsWith("e__FixedBuffer"));
+            var el = bufor?.Fields.FirstOrDefault(f => f.Name == "FixedElementField");
+            if (el == null || el.FieldType.MetadataType != MetadataType.UInt16) continue;
+            // Tylko gdy przeróbka poszerzyła numery w tej strukturze (Add(uint)).
+            if (!t.Methods.Any(m => m.Name == "Add" && m.Parameters.Count == 1 && m.Parameters[0].ParameterType.MetadataType == MetadataType.UInt32)) continue;
+            el.FieldType = mod.TypeSystem.UInt32;
+            bufor.ClassSize = bufor.ClassSize * 2;
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+            {
+                foreach (var p in m.Parameters) if (p.ParameterType.MetadataType == MetadataType.UInt16) p.ParameterType = mod.TypeSystem.UInt32;
+                if (m.ReturnType.MetadataType == MetadataType.UInt16) m.ReturnType = mod.TypeSystem.UInt32;
+                bool poBuforze = false;
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldflda && i.Operand is FieldReference fr && fr.Name == "FixedElementField")
+                    { i.Operand = mod.ImportReference(el); poBuforze = true; continue; }
+                    if (!poBuforze) continue;
+                    if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4_2 && i.Next?.OpCode.Code == Mono.Cecil.Cil.Code.Mul) { i.OpCode = Mono.Cecil.Cil.OpCodes.Ldc_I4_4; ile++; }
+                    else if (i.OpCode.Code == Mono.Cecil.Cil.Code.Stind_I2) { i.OpCode = Mono.Cecil.Cil.OpCodes.Stind_I4; poBuforze = false; }
+                    else if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldind_U2) { i.OpCode = Mono.Cecil.Cil.OpCodes.Ldind_U4; poBuforze = false; }
+                }
+            }
+            foreach (var p in t.Properties.Where(x => x.PropertyType.MetadataType == MetadataType.UInt16)) p.PropertyType = mod.TypeSystem.UInt32;
+        }
+        if (ile > 0) raport.Add("KianCommons FastSegmentList: numery odcinków w buforze 16 → 32 bity (" + ile + ")");
+        return ile;
+    }
+
     public static int StaleOgolneModu(ModuleDefinition mod, List<string> raport)
     {
-        int ile = 0, petli = 0;
+        int ile = KianFastSegmentList(mod, raport), petli = 0;
         var licz = new Dictionary<int, int>();
         foreach (var t in AnalizaId.Wszystkie(mod.Types))
             foreach (var m in t.Methods.Where(x => x.HasBody))

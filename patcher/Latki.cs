@@ -140,6 +140,7 @@ namespace LimityBezGranic.Patch
                 var bledy = new List<string>(przer.Bledy);
                 SerializerId.Przerob(mod, a, WbudowaneId.Utworz(mod), przer.Raport, bledy);
                 Pakowanie.Przerob(mod, przer.Raport, bledy);
+                Kompilacja.Przerob(mod, przer.Raport, bledy);
                 foreach (var r in przer.Raport) Stan.Log("Gra: " + r);
                 foreach (var b in bledy) Stan.Log("Gra ! " + b);
                 Stan.ICities = icities;
