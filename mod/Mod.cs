@@ -151,6 +151,8 @@ namespace LimityBezGranic
             try { ZgodnoscNs.Zastosuj(); } catch (System.Exception e) { Log.Blad("Network Skins: " + e.Message); }
             try { ZgodnoscChirper.Zastosuj(); } catch (System.Exception e) { Log.Blad("Chirper: " + e.Message); }
             try { ZgodnoscAn.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Networks: " + e.Message); }
+            try { ZgodnoscTlm.Zastosuj(); } catch (System.Exception e) { Log.Blad("Transport Lines Manager: " + e.Message); }
+            try { ZgodnoscPropControl.Zastosuj(); } catch (System.Exception e) { Log.Blad("Prop Control: " + e.Message); }
             try { ZgodnoscTcr.Zastosuj(); } catch (System.Exception e) { Log.Blad("Traffic Congestion Report: " + e.Message); }
             try { ZgodnoscLightAndShade.Zastosuj(); } catch (System.Exception e) { Log.Blad("Light and Shade: " + e.Message); }
             try { ZgodnoscRealTime.Zastosuj(); } catch (System.Exception e) { Log.Blad("Real Time: " + e.Message); }
