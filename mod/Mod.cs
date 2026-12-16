@@ -153,6 +153,7 @@ namespace LimityBezGranic
             try { ZgodnoscAn.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Networks: " + e.Message); }
             try { ZgodnoscTlm.Zastosuj(); } catch (System.Exception e) { Log.Blad("Transport Lines Manager: " + e.Message); }
             try { ZgodnoscPropControl.Zastosuj(); } catch (System.Exception e) { Log.Blad("Prop Control: " + e.Message); }
+            try { ZgodnoscFreeFill.Zastosuj(); } catch (System.Exception e) { Log.Blad("FreeFill: " + e.Message); }
             try { ZgodnoscTcr.Zastosuj(); } catch (System.Exception e) { Log.Blad("Traffic Congestion Report: " + e.Message); }
             try { ZgodnoscLightAndShade.Zastosuj(); } catch (System.Exception e) { Log.Blad("Light and Shade: " + e.Message); }
             try { ZgodnoscRealTime.Zastosuj(); } catch (System.Exception e) { Log.Blad("Real Time: " + e.Message); }
@@ -173,6 +174,9 @@ namespace LimityBezGranic
             Usun();
             obiekt = new GameObject("LimityBezGranic");
             obiekt.AddComponent<SkrotKlawiszowy>();
+#if TEST
+            obiekt.AddComponent<ZgodnoscFreeFill.Proba>();
+#endif
         }
 
         public override void OnLevelUnloading()
