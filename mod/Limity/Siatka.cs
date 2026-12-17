@@ -501,11 +501,22 @@ namespace LimityBezGranic
             zapisWezly = RozmiarZapisu("Wezly", VanillaWezly);
             if (nm.m_segments.m_size != zapisOdcinki) nm.m_segments = new Array16<NetSegment>(zapisOdcinki);
             if (nm.m_nodes.m_size != zapisWezly) nm.m_nodes = new Array16<NetNode>(zapisWezly);
+            // 17.12 (Steam, m0ntesa): gra czyta tyle słów m_adjustedSegments, ile podaje zapis, bez sprawdzania długości tablicy.
+            // More Nodes/Segments 5.1.10+ zapisuje ich 8192 (także bez swojego znacznika), my mamy 1024 albo 4096 –
+            // „Array index is out of range”. Na czas odczytu dajemy zapas, w PoSieci wracamy do zwykłej długości.
+            poprawioneDlugosc = nm.m_adjustedSegments.Length;
+            nm.m_adjustedSegments = Tablice.Powieksz(nm.m_adjustedSegments, ZapasPoprawionych);
         }
+
+        private const int ZapasPoprawionych = 65536;
+        private static int poprawioneDlugosc;
 
         private static void PoSieci()
         {
             var nm = Singleton<NetManager>.instance;
+            // Słowa ponad liczbę odcinków z zapisu są puste – skracamy, żeby nie trafiły do następnego zapisu.
+            int slowa = Math.Max(poprawioneDlugosc, (int)(zapisOdcinki >> 6));
+            if (slowa > 0 && nm.m_adjustedSegments.Length > slowa) Array.Resize(ref nm.m_adjustedSegments, slowa);
             if (Odcinki || zapisOdcinki > VanillaOdcinki) PowiekszOdcinki(nm);
             if (Wezly || zapisWezly > VanillaWezly) PowiekszWezly(nm);
             if ((zapisOdcinki > VanillaOdcinki && !Odcinki) || (zapisWezly > VanillaWezly && !Wezly))

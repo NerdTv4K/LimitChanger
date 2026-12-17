@@ -278,6 +278,8 @@ namespace LimityBezGranic
         {
             // Improved Public Transport 2 i 3: dane linii LineData[256] – odczyt i zapis.
             new RegulaModu { Klasa = "CachedTransportLineData", Metody = new[] { "TryLoadData", "OnSaveData" }, Skad = 256, Dokad = () => (int)Maks },
+            // IPT 2: dane przystanków NodeData[32768] (węzły gry).
+            new RegulaModu { Klasa = "CachedNodeData", Metody = new[] { "TryLoadData", "OnSaveData" }, Skad = 32768, Dokad = () => Siatka.Wezly ? (int)Siatka.Maks : 32768 },
             // Transport Lines Manager 14.4 / 14.7: kontrola numeru linii („nieprawidłowa linia” przy numerze ≥ 256).
             new RegulaModu { Klasa = "UVMPublicTransportWorldInfoPanel", Metody = new[] { "OnSetTarget", "UpdateBindings" }, Skad = 256, Dokad = () => (int)Maks, TylkoPorownania = true },
             new RegulaModu { Klasa = "UVMLineListItem", Metody = new[] { "SetLineID" }, Skad = 256, Dokad = () => (int)Maks, TylkoPorownania = true },
@@ -308,6 +310,7 @@ namespace LimityBezGranic
                 {
                     if (typ == null) continue;
                     if (typ.Name == "CachedTransportLineData") PowiekszZamkiIPT(typ);
+                    if (zestaw.GetName().Name == "ImprovedPublicTransport2" && !Latki.TrybTestu) ZalozIPT2(typ, flagi);
                     foreach (var r in RegulyModow)
                     {
                         if (typ.Name != r.Klasa) continue;
@@ -359,6 +362,49 @@ namespace LimityBezGranic
                 Log.Info("Linie transportu – zgodność: " + typ.Assembly.GetName().Name + " CachedTransportLineData.QueueLocks " + n + " → " + Maks);
             }
             catch (Exception e) { Log.Blad("Linie transportu – nie udało się powiększyć zamków kolejek IPT: " + e.Message); }
+        }
+
+        // 17.12 (Discord, 33One): IPT 2 ma dane pojazdów na 16 384 sztuki (Init dostaje tę liczbę) i przy starcie miasta przegląda budynki
+        // licznikiem ushort do długości tablicy. Przy 65 536 budynkach (tryb podstawowy) licznik nigdy tam nie dochodzi i gra wisi.
+        // W pełnym trybie licznik jest już uint, więc tam zostaje oryginał.
+        private static System.Reflection.MethodInfo iptBudynek;
+        private static System.Reflection.FieldInfo iptZajezdnie;
+        private static void ZalozIPT2(Type typ, System.Reflection.BindingFlags flagi)
+        {
+            try
+            {
+                if (typ.Name == "CachedVehicleData")
+                {
+                    Latki.Harmony.Patch(typ.GetMethod("Init", flagi), prefix: new HarmonyMethod(typeof(Linie), nameof(PrzedPojazdamiIPT2)));
+                    Log.Info("Linie transportu – zgodność: ImprovedPublicTransport2 CachedVehicleData.Init");
+                }
+                else if (typ.Name == "BuildingExtension" && !Gra.Przerobiona)
+                {
+                    iptBudynek = typ.GetMethod("ObserveBuilding", flagi, null, new[] { typeof(ushort) }, null);
+                    iptZajezdnie = typ.GetField("_depotMap", flagi);
+                    if (iptBudynek == null || iptZajezdnie == null) return;
+                    Latki.Harmony.Patch(typ.GetMethod("Init", flagi), prefix: new HarmonyMethod(typeof(Linie), nameof(BudynkiIPT2)));
+                    Log.Info("Linie transportu – zgodność: ImprovedPublicTransport2 BuildingExtension.Init");
+                }
+            }
+            catch (Exception e) { Log.Blad("Linie transportu – nie udało się dostosować IPT 2 (" + typ.Name + "): " + e.Message); }
+        }
+
+        private static void PrzedPojazdamiIPT2(ref int __0) => __0 = Math.Max(__0, (int)Singleton<VehicleManager>.instance.m_vehicles.m_size);
+
+        private static bool BudynkiIPT2()
+        {
+            var bufor = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
+            if (bufor.Length <= ushort.MaxValue) return true;
+            iptZajezdnie.SetValue(null, Activator.CreateInstance(iptZajezdnie.FieldType));
+            var arg = new object[1];
+            for (int i = 1; i <= ushort.MaxValue; i++)
+            {
+                if (bufor[i].m_flags == Building.Flags.None) continue;
+                arg[0] = (ushort)i;
+                iptBudynek.Invoke(null, arg);
+            }
+            return false;
         }
 
         internal static IEnumerable<CodeInstruction> TranspilerModow(System.Reflection.MethodBase __originalMethod, IEnumerable<CodeInstruction> instructions)
