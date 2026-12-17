@@ -15,6 +15,9 @@ namespace LimityBezGranic
         public void OnEnabled()
         {
             Debug.Log("[Limity Bez Granic] Włączono moda. Pełny tryb: " + (Gra.Przerobiona ? "aktywny" : Zgoda.Udzielona ? "włączony, aktywny po ponownym uruchomieniu" : "wyłączony"));
+#if TEST
+            Test36.Utworz();
+#endif
             JezykGry.Pilnuj();
             Powitanie.PokazWMenu();
             Zgoda.PytajWMenu();
@@ -153,6 +156,9 @@ namespace LimityBezGranic
             try { ZgodnoscAn.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Networks: " + e.Message); }
             try { ZgodnoscTlm.Zastosuj(); } catch (System.Exception e) { Log.Blad("Transport Lines Manager: " + e.Message); }
             try { ZgodnoscPropControl.Zastosuj(); } catch (System.Exception e) { Log.Blad("Prop Control: " + e.Message); }
+            try { ZgodnoscPropPainter.Zastosuj(); } catch (System.Exception e) { Log.Blad("Prop Painter: " + e.Message); }
+            try { ZgodnoscPrzystanki.Zastosuj(); } catch (System.Exception e) { Log.Blad("Stops and Stations: " + e.Message); }
+            try { PomiarZaciec.Zastosuj(); } catch (System.Exception e) { Log.Blad("Pomiar zacięć: " + e.Message); }
             try { ZgodnoscFreeFill.Zastosuj(); } catch (System.Exception e) { Log.Blad("FreeFill: " + e.Message); }
             try { ZgodnoscTcr.Zastosuj(); } catch (System.Exception e) { Log.Blad("Traffic Congestion Report: " + e.Message); }
             try { ZgodnoscLightAndShade.Zastosuj(); } catch (System.Exception e) { Log.Blad("Light and Shade: " + e.Message); }
@@ -167,6 +173,9 @@ namespace LimityBezGranic
         public override void OnLevelLoaded(LoadMode mode)
         {
             ZgodnoscTmpe.PoWczytaniu();
+            PomiarZaciec.NoweMiasto();
+            if (mode == LoadMode.LoadGame)
+                try { ZgodnoscPropPainter.PoWczytaniu(); } catch (System.Exception e) { Log.Blad("Prop Painter: " + e.Message); }
             try { ZgodnoscZoningAdjuster.Dopasuj(); } catch (System.Exception e) { Log.Blad("Zoning Adjuster: " + e.Message); }
             try { ZgodnoscCalmCity.Dopasuj(); } catch (System.Exception e) { Log.Blad("Calm City Simulation: " + e.Message); }
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario)
@@ -175,7 +184,7 @@ namespace LimityBezGranic
             obiekt = new GameObject("LimityBezGranic");
             obiekt.AddComponent<SkrotKlawiszowy>();
 #if TEST
-            obiekt.AddComponent<ZgodnoscFreeFill.Proba>();
+            if (System.Environment.GetEnvironmentVariable("LBG_FREEFILL") != null) obiekt.AddComponent<ZgodnoscFreeFill.Proba>();
 #endif
         }
 
