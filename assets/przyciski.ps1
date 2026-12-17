@@ -37,8 +37,8 @@ html,body{margin:0;background:transparent;width:640px;height:75px;overflow:hidde
 .b:before{content:'';position:absolute;left:18px;right:18px;top:3px;height:22px;border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.32),rgba(255,255,255,0))}
 .k{width:44px;height:44px;margin-left:7px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .k svg{width:27px;height:27px;fill:$kl}
-.t{margin-left:13px;color:$kt;text-shadow:$cien;line-height:1;white-space:nowrap}
-.t1{font-weight:900;font-size:20px;letter-spacing:.4px}
+.t{position:absolute;left:0;right:0;top:50%;transform:translateY(calc(-50% - 1.5px));text-align:center;color:$kt;text-shadow:$cien;line-height:1;white-space:nowrap}
+.t1{font-weight:900;font-size:20px;letter-spacing:.4px;margin-right:-.4px}
 .t2{font-weight:600;font-size:13px;margin-top:5px;opacity:.95}
 </style></head><body><div class="b"><div class="k"><svg viewBox="0 0 24 24"><path d="$($logo[$ikona])"/></svg></div>
 <div class="t"><div class="t1">$tytul</div><div class="t2">$podpis</div></div></div></body></html>
@@ -46,9 +46,11 @@ html,body{margin:0;background:transparent;width:640px;height:75px;overflow:hidde
   $h = Join-Path $tmp ($plik -replace '\.png$', '.html'); [IO.File]::WriteAllText($h, $html, (New-Object Text.UTF8Encoding $false))
   $duzy = Join-Path $tmp ("x2_" + $plik); if (Test-Path $duzy) { Remove-Item $duzy }
   $arg = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', "--user-data-dir=$tmp\profil", '--force-device-scale-factor=2', '--default-background-color=00000000', '--window-size=640,75', "--screenshot=$duzy", ("file:///" + ($h -replace '\\', '/')))
+  for ($proba = 0; $proba -lt 4 -and -not (Test-Path $duzy); $proba++) {
   $p = Start-Process $edge -ArgumentList $arg -PassThru -WindowStyle Hidden
   if (-not $p.WaitForExit(20000)) { $p.Kill() }
   for ($i = 0; $i -lt 25 -and -not (Test-Path $duzy); $i++) { Start-Sleep -Milliseconds 200 }
+  }
   if (-not (Test-Path $duzy)) { Write-Warning "Brak zrzutu: $plik"; continue }
   $src = [Drawing.Image]::FromFile($duzy)
   $dst = New-Object Drawing.Bitmap 640, 75, ([Drawing.Imaging.PixelFormat]::Format32bppArgb)
