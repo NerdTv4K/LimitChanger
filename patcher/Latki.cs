@@ -491,18 +491,48 @@ namespace LimityBezGranic.Patch
             }
         }
 
+        // GitHub #16: mod wołający inny mod musi mieć te same szerokości numerów, jakie tamten dostał po przeróbce.
+        private static void UzgodnijMiedzyModami(List<KeyValuePair<string, List<KeyValuePair<string, byte[]>>>> oryginaly, Dictionary<string, Dictionary<string, PrzerobkaModu.Wynik>> wszystkie)
+        {
+            try
+            {
+                var pliki = new List<KeyValuePair<string, byte[]>>();
+                foreach (var f in oryginaly)
+                    foreach (var p in f.Value)
+                    {
+                        PrzerobkaModu.Wynik w = null;
+                        if (wszystkie.TryGetValue(f.Key, out var ww)) ww.TryGetValue(p.Key, out w);
+                        pliki.Add(new KeyValuePair<string, byte[]>(p.Key, w?.Bajty ?? p.Value));
+                    }
+                var raport = new List<string>(); var niezgodne = new List<string>();
+                var zmienione = CrossModReferences.Align(pliki, raport, niezgodne);
+                foreach (var ww in wszystkie.Values)
+                    foreach (var kv in ww)
+                        if (zmienione.TryGetValue(kv.Key, out var bajty)) kv.Value.Bajty = bajty;
+                foreach (var r in raport) Stan.Log("Między modami: " + r);
+                foreach (var n in niezgodne) Stan.Log("Między modami ! " + n);
+            }
+            catch (Exception e) { Stan.Log("BŁĄD uzgadniania wywołań między modami (mody jak bez tego kroku): " + e); }
+        }
+
         private static Dictionary<string, string> Podmien(List<KeyValuePair<string, List<KeyValuePair<string, byte[]>>>> oryginaly, Dictionary<string, string> spis)
         {
             var nowy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var start = DateTime.Now;
+            // Najpierw przeróbka wszystkich modów w pamięci, potem uzgodnienie wywołań MIĘDZY modami, na końcu zapis na dysk.
+            var wszystkie = new Dictionary<string, Dictionary<string, PrzerobkaModu.Wynik>>();
+            foreach (var wpis in oryginaly)
+            {
+                try { wszystkie[wpis.Key] = PrzerobkaModu.PrzerobWiele(wpis.Value, wpis.Key, Stan.FolderGry, Stan.Klucze, Stan.Podwojne); }
+                catch (Exception e) { Stan.Log("BŁĄD folderu " + wpis.Key + ": " + e.Message); }
+            }
+            UzgodnijMiedzyModami(oryginaly, wszystkie);
             foreach (var wpis in oryginaly)
             {
                 {
                     var folder = wpis.Key;
                     var pliki = wpis.Value;
-                    Dictionary<string, PrzerobkaModu.Wynik> wyniki;
-                    try { wyniki = PrzerobkaModu.PrzerobWiele(pliki, folder, Stan.FolderGry, Stan.Klucze, Stan.Podwojne); }
-                    catch (Exception e) { Stan.Log("BŁĄD folderu " + folder + ": " + e.Message); continue; }
+                    if (!wszystkie.TryGetValue(folder, out var wyniki)) continue;
                     // Cały folder albo nic: jeśli któregoś DLL nie da się zapisać, zapisane w tym folderze wracają do oryginałów
                     // (mod w połowie przerobiony nie ładuje klas – np. TrafficManager.dll bez TMPE.API.dll).
                     var zapisane = new List<string>();

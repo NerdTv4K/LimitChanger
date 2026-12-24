@@ -54,6 +54,7 @@ namespace LimityBezGranic
                 foreach (string nazwa in new[] { "GetNearestVehicle", "GetRandomVehicle", "GetVehicleWithName" })
                     Latki.ZamienStale(Latki.Metoda(typeof(CinematicCameraController), nazwa), 16384, m);
             }
+            if (wRuchu) ShortLoops.Apply(ShortLoops.Vehicles());
             if (wRuchu && zaparkowane) Latki.ZamienStale(Latki.Metoda(typeof(VehicleManager), "UpdateData"), 16384, m, 32768, m);
             else if (wRuchu) Latki.ZamienStale(Latki.Metoda(typeof(VehicleManager), "UpdateData"), 16384, m);
             else Latki.ZamienStale(Latki.Metoda(typeof(VehicleManager), "UpdateData"), 32768, m);

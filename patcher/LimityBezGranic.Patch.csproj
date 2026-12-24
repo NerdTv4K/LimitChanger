@@ -21,6 +21,7 @@
     <Compile Include="..\narzedzia_analizy\Typy\Obiekty.cs" Link="Wspolne\Obiekty.cs" />
     <Compile Include="..\narzedzia_analizy\Typy\AnalizaId.cs" Link="Wspolne\AnalizaId.cs" />
     <Compile Include="..\narzedzia_analizy\Typy\Przerabiacz.cs" Link="Wspolne\Przerabiacz.cs" />
+    <Compile Include="..\narzedzia_analizy\Typy\CrossModReferences.cs" Link="Wspolne\CrossModReferences.cs" />
     <Compile Include="..\narzedzia_analizy\Typy\PrzerobkaModu.cs" Link="Wspolne\PrzerobkaModu.cs" />
     <Compile Include="..\narzedzia_analizy\Typy\Postacie.cs" Link="Wspolne\Postacie.cs" />
     <Compile Include="..\narzedzia_analizy\Typy\Refleksja.cs" Link="Wspolne\Refleksja.cs" />
