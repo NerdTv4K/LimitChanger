@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A made-up mod for FullModeTests: every way of writing a table "object number = index", and look-alikes that must stay. -->
+  <PropertyGroup>
+    <TargetFramework>net35</TargetFramework><LangVersion>9.0</LangVersion><AssemblyName>TablesSample</AssemblyName>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><GenerateAssemblyInfo>false</GenerateAssemblyInfo><Optimize>true</Optimize><DebugType>none</DebugType>
+    <Managed>F:\SteamLibrary\steamapps\common\Cities_Skylines\Cities_Data\Managed</Managed>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="Assembly-CSharp"><HintPath>$(Managed)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="ColossalManaged"><HintPath>$(Managed)\ColossalManaged.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="ICities"><HintPath>$(Managed)\ICities.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="CitiesHarmony.Harmony"><HintPath>F:\SteamLibrary\steamapps\workshop\content\255710\2040656402\CitiesHarmony.Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(Managed)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

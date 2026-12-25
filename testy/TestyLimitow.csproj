@@ -5,7 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>TestyLimitow</AssemblyName>
     <LangVersion>9.0</LangVersion>
-    <DefaultItemExcludes>$(DefaultItemExcludes);camera\**;fullmode\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);camera\**;fullmode\**;tables\**;convertall\**</DefaultItemExcludes>
     <Nullable>disable</Nullable>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <PlatformTarget>x64</PlatformTarget>

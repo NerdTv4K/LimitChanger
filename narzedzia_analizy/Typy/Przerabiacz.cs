@@ -241,6 +241,16 @@ public sealed class PrzerabiaczId
         foreach (var i in nopy) Rzutowanie16.Usun(i);
         foreach (var i in pudelka) i.Operand = u32;
         if (pudelka.Count > 0) Raport.Add("box/unbox numerów → uint32: " + pudelka.Count);
+        int onNumber = 0;
+        foreach (var kv in a.OnNumber)
+        {
+            if (!moje.Contains(kv.Key) || !kv.Value.Any(Poszerz)) continue;
+            var old = (MethodReference)kv.Key.Operand;
+            var wide = new MethodReference(old.Name, old.ReturnType, u32) { HasThis = true };
+            foreach (var p in old.Parameters) wide.Parameters.Add(new ParameterDefinition(p.ParameterType.MetadataType == MetadataType.UInt16 ? u32 : p.ParameterType));
+            kv.Key.Operand = wide; onNumber++;
+        }
+        if (onNumber > 0) Raport.Add("UInt16.Equals/CompareTo/ToString on numbers -> UInt32: " + onNumber);
         foreach (var i in newarry) i.Operand = u32;
         foreach (var i in tablice)
             switch (i.OpCode.Code)
@@ -270,7 +280,7 @@ public sealed class PrzerabiaczId
         int array = ZamienArray16(typy);
         int ujedn = UjednolicGeneryki(metody, u32);
         if (ujedn > 0) Raport.Add("Ujednolicone typy w lambdach/LINQ: " + ujedn);
-        Zmian = pola.Count + parametry.Count + zwroty.Count + zmienne.Count + nopy.Count + newarry.Count + tablice.Count + adresy.Count + array + ZmienionychOdwolan + kolekcje.Count;
+        Zmian = pola.Count + parametry.Count + zwroty.Count + zmienne.Count + nopy.Count + newarry.Count + tablice.Count + adresy.Count + array + onNumber + ZmienionychOdwolan + kolekcje.Count;
         if (kolekcje.Count > 0) Raport.Add("Kolekcje generyczne <ushort> → <uint>: " + kolekcje.Count + " zmian (" + kolekcjeOpis + ")");
 
         if (ZmienionychOdwolan > 0) Raport.Add("Odwołania do innych modułów: " + ZmienionychOdwolan);

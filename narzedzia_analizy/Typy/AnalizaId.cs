@@ -363,6 +363,7 @@ public sealed class AnalizaId
             var s = stany[i].Kopia();
             Kontekst = Klucz(m) + " @IL_" + i.Offset.ToString("X4") + " " + i.OpCode.Code + (i.Operand is MemberReference mref ? " " + mref.Name : "");
             Krok(m, i, s);
+            if (Pushed != null && s.W.Count > 0 && s.W[s.W.Count - 1].Sloty.Count > 0 && Kladzione(i) > 0) Dopisz(Pushed, i, s.W[s.W.Count - 1].Sloty);
             var fc = i.OpCode.FlowControl;
             if (i.OpCode.Code == Code.Leave || i.OpCode.Code == Code.Leave_S) Dodaj((Instruction)i.Operand, new Stos());
             else if (fc == FlowControl.Branch) Dodaj((Instruction)i.Operand, s);
@@ -987,6 +988,16 @@ public sealed class AnalizaId
             return;
         }
 
+        // number.Equals(other), number.CompareTo(other), number.ToString(): the address of a number that became 32-bit needs the
+        // methods of UInt32. The parameter used to be one place for the whole mod and ended as UInt16.Equals(UInt32), which does not exist.
+        if (ten != null && mr.DeclaringType.MetadataType == MetadataType.UInt16)
+        {
+            Dopisz(OnNumber, i, ten.Sloty);
+            for (int k = 0; k < n; k++) if (Ushort(mr.Parameters[k].ParameterType)) foreach (var x in ten.Sloty) Wlej(arg[k], x);
+            if (mr.ReturnType.MetadataType != MetadataType.Void) s.W.Add(new Wartosc());
+            return;
+        }
+
         for (int k = 0; k < n; k++)
             if (Sledzony(mr.Parameters[k].ParameterType))
             {
@@ -1019,7 +1030,13 @@ public sealed class AnalizaId
         }
     }
 
-    private static int IndeksArg(MethodDefinition m, Instruction i)
+    // Methods of System.UInt16 called on the address of a number -> places of that number.
+    public readonly Dictionary<Instruction, HashSet<string>> OnNumber = new Dictionary<Instruction, HashSet<string>>();
+
+    // For FixedTables: places that a value put on the stack by an instruction comes from. null = not collected (the game itself).
+    public Dictionary<Instruction, HashSet<string>> Pushed;
+
+    internal static int IndeksArg(MethodDefinition m, Instruction i)
     {
         switch (i.OpCode.Code)
         {
@@ -1044,7 +1061,8 @@ public sealed class AnalizaId
         return (VariableDefinition)i.Operand;
     }
 
-    private static int Zdejmowane(Instruction i, Stos s)
+    private static int Zdejmowane(Instruction i, Stos s) => Zdejmowane(i, s.W.Count);
+    internal static int Zdejmowane(Instruction i, int onStack)
     {
         switch (i.OpCode.StackBehaviourPop)
         {
@@ -1056,12 +1074,12 @@ public sealed class AnalizaId
             case StackBehaviour.Popi_popi_popi: case StackBehaviour.Popref_popi_popi: case StackBehaviour.Popref_popi_popi8:
             case StackBehaviour.Popref_popi_popr4: case StackBehaviour.Popref_popi_popr8: case StackBehaviour.Popref_popi_popref:
                 return 3;
-            case StackBehaviour.PopAll: return s.W.Count;
+            case StackBehaviour.PopAll: return onStack;
             default: return 0;
         }
     }
 
-    private static int Kladzione(Instruction i)
+    internal static int Kladzione(Instruction i)
     {
         switch (i.OpCode.StackBehaviourPush)
         {

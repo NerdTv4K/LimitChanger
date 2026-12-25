@@ -115,13 +115,23 @@ public static class PrzerobkaModu
         foreach (var k in kluczeGry) a.Polacz(k, AnalizaId.Korzen);
         a.PodwojneUzyte.UnionWith(podwojneGry);
         foreach (var kv in moduly) ZiarnaLatek(a, kv.Value);
+        foreach (var kv in moduly) NumberedParameters(a, kv.Value, true);
         // Składowe gry (Assembly-CSharp, ICities…) z ushort, których gra NIE poszerzyła (np. PropManager.CreateProp – numer
         // propa): osobny korzeń, żeby mod łączący różne numery w jednej zmiennej nie zmienił ich sygnatur.
         a.Korzenie.Add("OBCE");
         foreach (var kv in moduly) ObceNieId(a, kv.Value, kluczeGry);
         OstatniaAnaliza = a;
+        if (moduly.Any(x => FixedTables.Worth(x.Value))) a.Pushed = new Dictionary<Mono.Cecil.Cil.Instruction, HashSet<string>>();
         for (int przebieg = 0; przebieg < 2; przebieg++)
+        {
             foreach (var kv in moduly) a.Analizuj(kv.Value);
+            if (przebieg == 0) foreach (var kv in moduly) { int n = NumberedParameters(a, kv.Value, false); if (n > 0) wyniki[kv.Key].Raport.Add("Harmony parameters given by number (__0...) 16 -> 32 bits: " + n); }
+        }
+
+        // Tables "object number = index" with a size written into the mod. Decided on the original code, changed at the end.
+        var fixedTables = new FixedTables(a, moduly.Select(x => x.Value));
+        try { if (a.Pushed != null) fixedTables.Find(); }
+        catch (Exception e) { fixedTables = null; wyniki[moduly[0].Key].Bledy.Add("Fixed-size tables not checked: " + e.Message); }
 
         var zmienione = new HashSet<ModuleDefinition>();
         foreach (var kv in moduly)
@@ -141,7 +151,8 @@ public static class PrzerobkaModu
                 if (rzut > 0) w.Raport.Add("Rzutowania kolekcji <ushort> → <uint>: " + rzut);
                 int odp = RozpakowanieRefleksji(kv.Value);
                 if (odp > 0) w.Raport.Add("Odczyt pól przez refleksję (unbox ushort → Convert): " + odp);
-                if (prz.Zmian + refl + kody + stale + rzut + odp > 0) zmienione.Add(kv.Value);
+                int fixedSizes = fixedTables == null ? 0 : fixedTables.Apply(kv.Value, w.Raport);
+                if (prz.Zmian + refl + kody + stale + rzut + odp + fixedSizes > 0) zmienione.Add(kv.Value);
             }
             catch (Exception e) { w.Bledy.Add("Przeróbka: " + e.Message); w.Bajty = null; }
         }
@@ -1167,6 +1178,44 @@ public static class PrzerobkaModu
         foreach (var p in new[] { "Prefix", "Postfix", "Finalizer" })
             if (nazwa.Length > p.Length && nazwa.EndsWith(p, StringComparison.Ordinal)) return nazwa.Substring(0, nazwa.Length - p.Length);
         return null;
+    }
+
+    // Harmony parameters given by number (ushort __0, __1...). The name says nothing about the meaning. First pass: an attribute
+    // names the patched method and the game has a number of an object there. Second pass (after the mod was analysed once): all
+    // others passed by value, unless the mod uses the value as something else, e.g. a number of a transport line. Harmony loads
+    // the argument as it is, so a uint is right there also for a 16-bit value. "ref ushort" stays: its size must be the size
+    // of the parameter in the game.
+    private static int NumberedParameters(AnalizaId a, ModuleDefinition mod, bool known)
+    {
+        string name = mod.Assembly?.Name.Name ?? "";
+        if (name.StartsWith("LimityBezGranic") || name == "Watki" || name == "Wczytywanie" || !mod.AssemblyReferences.Any(r => r.Name.Contains("Harmony"))) return 0;
+        int count = 0;
+        foreach (var m in AnalizaId.Wszystkie(mod.Types).SelectMany(t => t.Methods).Where(x => x.IsStatic))
+            foreach (var p in m.Parameters)
+            {
+                if (p.Name == null || !p.Name.StartsWith("__") || !AnalizaId.Ushort(p.ParameterType) || !int.TryParse(p.Name.Substring(2), out int k)) continue;
+                bool? number = NumberInGame(a, m, k); string slot = AnalizaId.Param(m, p.Index);
+                if (number == true || (!known && number == null && !(p.ParameterType is ByReferenceType))) a.Polacz(slot, AnalizaId.Korzen);
+                if (a.JestId(slot)) count++;
+            }
+        return count;
+    }
+
+    // Is parameter k of the game method named by [HarmonyPatch] a number of an object? null = no attribute or no such method.
+    private static bool? NumberInGame(AnalizaId a, MethodDefinition patch, int k)
+    {
+        TypeReference type = null; string method = null;
+        foreach (var c in patch.DeclaringType.CustomAttributes.Concat(patch.CustomAttributes).Where(c => c.AttributeType.Name == "HarmonyPatch"))
+            foreach (var x in c.ConstructorArguments) { if (x.Value is TypeReference t) type = t; else if (x.Value is string s) method = s; }
+        if (type == null || method == null) return null;
+        try
+        {
+            var found = type.Resolve()?.Methods.Where(x => x.Name == method && k < x.Parameters.Count && AnalizaId.Ushort(x.Parameters[k].ParameterType)).ToList();
+            if (found == null || found.Count == 0) return null;
+            if (found.All(x => a.JestId(AnalizaId.Param(x, k)))) return true;
+            return found.Any(x => a.JestId(AnalizaId.Param(x, k))) ? (bool?)null : false;
+        }
+        catch { return null; }
     }
 
     // Łatki Harmony: parametry ushort nazwane jak numer postaci w grze (Harmony wiąże je po nazwie z oryginałem).
