@@ -503,29 +503,104 @@ public static class PrzerobkaModu
     internal static string FolderGry;
     private static int StaleImt(ModuleDefinition mod, List<string> raport)
     {
-        return EnterImt(mod, raport) + ZmienneImt(mod, raport);
+        return EnterImt(mod, raport) + LoopsImt(mod, raport) + ZmienneImt(mod, raport);
     }
 
-    // GitHub #10: numer punktu IMT = wejście (16 bitów) + indeks << 16 + typ << 24. MarkingPoint.GetEnter robi „(ushort)id”;
-    // po zmianie typu na uint obcięcie znikało i GetEnter zwracał cały numer z indeksem – wklejanie oznaczeń, „cała ulica”
-    // i wczytywanie linii nie znajdowały wejścia. Przywracamy obcięcie do 16 bitów (format zapisu IMT tego wymaga).
+    // IMT packs the entrance of a point (segment or node number) into the low 16 bits of the point ID:
+    // entrance | index << 16 | type << 24. GitHub #10 kept that cut, which was right only for numbers below 65 536.
+    // GitHub #17: with a higher number the entrance spilled into the index and was cut when read back, so new markings
+    // vanished after loading and could not be pasted. The upper entrance bits now go to the free bits 27-30.
+    // Numbers below 65 536 give exactly the same ID as the original mod, so existing saves do not change.
     private static int EnterImt(ModuleDefinition mod, List<string> raport)
     {
-        int ile = 0;
-        foreach (var t in AnalizaId.Wszystkie(mod.Types).Where(x => x.Name == "MarkingPoint"))
-            foreach (var m in t.Methods.Where(x => x.HasBody && x.IsStatic && x.Name == "GetEnter" && x.Parameters.Count == 1
-                && x.Parameters[0].ParameterType.FullName == "System.Int32"))
-            {
-                if (m.Body.Instructions.Any(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Conv_U2)) continue;
-                var il = m.Body.GetILProcessor();
-                foreach (var ret in m.Body.Instructions.Where(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ret).ToList())
-                {
-                    il.InsertBefore(ret, Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Conv_U2));
-                    ile++;
-                }
-            }
-        if (ile > 0) raport.Add("IMT: MarkingPoint.GetEnter – przywrócone obcięcie numeru wejścia do 16 bitów (" + ile + ")");
-        return ile;
+        var point = AnalizaId.Wszystkie(mod.Types).FirstOrDefault(x => x.FullName == "IMT.Manager.MarkingPoint");
+        if (point == null) return 0;
+        MethodDefinition Find(string name, params string[] p) => point.Methods.FirstOrDefault(m => m.IsStatic && m.HasBody && m.Name == name && m.Parameters.Select(x => x.ParameterType.FullName).SequenceEqual(p));
+        const string pointType = "IMT.Manager.MarkingPoint/PointType";
+        var getId = Find("GetId", "System.UInt32", "System.Byte", pointType);
+        var getEnter = Find("GetEnter", "System.Int32");
+        var getType = Find("GetType", "System.Int32");
+        var fromId = point.Methods.FirstOrDefault(m => m.IsStatic && m.HasBody && m.Name == "FromId" && m.Parameters.Count == 4 && m.Parameters[0].ParameterType.FullName == "System.Int32");
+        var contains = fromId?.Parameters[1].ParameterType.Resolve()?.Methods.FirstOrDefault(m => m.Name == "ContainsEnter" && m.Parameters.Count == 1 && m.Parameters[0].ParameterType.FullName == "System.UInt32");
+        if (getId == null || getEnter == null || getEnter.ReturnType.FullName != "System.UInt32" || getType == null || fromId == null || contains == null)
+        {
+            raport.Add("IMT: MarkingPoint has an unknown layout - point IDs left alone");
+            return 0;
+        }
+        void Body(MethodDefinition m, params Mono.Cecil.Cil.Instruction[] code)
+        {
+            m.Body.Instructions.Clear(); m.Body.ExceptionHandlers.Clear(); m.Body.Variables.Clear();
+            foreach (var i in code) m.Body.Instructions.Add(i);
+        }
+        Mono.Cecil.Cil.Instruction Op(Mono.Cecil.Cil.OpCode o) => Mono.Cecil.Cil.Instruction.Create(o);
+        Mono.Cecil.Cil.Instruction Int(int v) => Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldc_I4, v);
+        var arg0 = Mono.Cecil.Cil.OpCodes.Ldarg_0; var and = Mono.Cecil.Cil.OpCodes.And; var or = Mono.Cecil.Cil.OpCodes.Or;
+        var shl = Mono.Cecil.Cil.OpCodes.Shl; var shr = Mono.Cecil.Cil.OpCodes.Shr; var ret = Mono.Cecil.Cil.OpCodes.Ret;
+        // (enter & 0xFFFF) | index << 16 | type >> 1 << 24 | enter >> 16 << 27
+        Body(getId,
+            Op(arg0), Int(65535), Op(and),
+            Op(Mono.Cecil.Cil.OpCodes.Ldarg_1), Int(16), Op(shl), Op(or),
+            Op(Mono.Cecil.Cil.OpCodes.Ldarg_2), Int(1), Op(shr), Int(24), Op(shl), Op(or),
+            Op(arg0), Int(16), Op(Mono.Cecil.Cil.OpCodes.Shr_Un), Int(27), Op(shl), Op(or), Op(ret));
+        // (id & 0xFFFF) | (id >> 27 & 15) << 16
+        Body(getEnter, Op(arg0), Int(65535), Op(and), Op(arg0), Int(27), Op(shr), Int(15), Op(and), Int(16), Op(shl), Op(or), Op(ret));
+        // t = id >> 24 & 7; t << 1, or Enter (1) when t is 0
+        Body(getType, Op(arg0), Int(24), Op(shr), Int(7), Op(and), Int(1), Op(shl),
+            Op(arg0), Int(24), Op(shr), Int(7), Op(and), Int(0), Op(Mono.Cecil.Cil.OpCodes.Ceq), Op(or), Op(ret));
+
+        // Saves made with 1.0.38 and older: the ID was enter + (index << 16), so the entrance is short of its upper bits and
+        // the index is that much too high. The junction still knows its real entrances, so such an ID can be put right.
+        var old = new MethodDefinition("LimitChanger_RepairId", MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig, mod.TypeSystem.Int32);
+        old.Parameters.Add(new ParameterDefinition("id", ParameterAttributes.None, mod.TypeSystem.Int32));
+        old.Parameters.Add(new ParameterDefinition("marking", ParameterAttributes.None, fromId.Parameters[1].ParameterType));
+        var il = old.Body.Instructions;
+        var asIs = Op(arg0);
+        Mono.Cecil.Cil.Instruction To(Mono.Cecil.Cil.OpCode o, Mono.Cecil.Cil.Instruction t) => Mono.Cecil.Cil.Instruction.Create(o, t);
+        void Contains(int high)
+        {
+            il.Add(Op(Mono.Cecil.Cil.OpCodes.Ldarg_1)); il.Add(Op(arg0)); il.Add(Int(65535)); il.Add(Op(and));
+            il.Add(Int(high << 16)); il.Add(Op(or));
+            il.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Callvirt, contains));
+        }
+        il.Add(Op(arg0)); il.Add(Int(27)); il.Add(Op(shr)); il.Add(To(Mono.Cecil.Cil.OpCodes.Brtrue, asIs));
+        Contains(0); il.Add(To(Mono.Cecil.Cil.OpCodes.Brtrue, asIs));
+        for (int high = 1; high <= (LimitObiektow - 1) >> 16; high++)
+        {
+            var next = Op(Mono.Cecil.Cil.OpCodes.Nop);
+            // Indexes start at 1.
+            il.Add(Op(arg0)); il.Add(Int(16)); il.Add(Op(shr)); il.Add(Int(255)); il.Add(Op(and)); il.Add(Int(high)); il.Add(To(Mono.Cecil.Cil.OpCodes.Ble, next));
+            Contains(high); il.Add(To(Mono.Cecil.Cil.OpCodes.Brfalse, next));
+            il.Add(Op(arg0)); il.Add(Int((high << 27) - (high << 16))); il.Add(Op(Mono.Cecil.Cil.OpCodes.Add)); il.Add(Op(ret));
+            il.Add(next);
+        }
+        il.Add(asIs); il.Add(Op(ret));
+        point.Methods.Add(old);
+        var first = fromId.Body.Instructions[0]; var from = fromId.Body.GetILProcessor();
+        from.InsertBefore(first, Op(arg0)); from.InsertBefore(first, Op(Mono.Cecil.Cil.OpCodes.Ldarg_1));
+        from.InsertBefore(first, Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Call, old));
+        from.InsertBefore(first, Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Starg, fromId.Parameters[0]));
+        raport.Add("IMT: point IDs hold entrances above 65 535");
+        return 4;
+    }
+
+    // IMT goes through all nodes and segments in "recalculate", "invert chevrons", theme changes and "apply to all of this
+    // asset". Not BaseBuildingAssetDataExtension: its asset format stores 16-bit numbers.
+    private static int LoopsImt(ModuleDefinition mod, List<string> raport)
+    {
+        int n = 0;
+        var types = new HashSet<string> { "IMT.Mod", "IMT.Settings", "IMT.Tools.IntersectionMarkingTool" };
+        foreach (var t in AnalizaId.Wszystkie(mod.Types))
+        {
+            var outer = t; while (outer.DeclaringType != null) outer = outer.DeclaringType;
+            if (!types.Contains(outer.FullName)) continue;
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+                foreach (var i in m.Body.Instructions)
+                    if (i.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4 && i.Operand is int v && (v == 32768 || v == 36864) && i.Next != null && Porownanie(i.Next.OpCode.Code)
+                        && ZmiennaLd(i.Previous, m) is Mono.Cecil.Cil.VariableDefinition counter && counter.VariableType.MetadataType != MetadataType.UInt16)
+                    { i.Operand = LimitObiektow; n++; }
+        }
+        if (n > 0) raport.Add("IMT: loops over all nodes and segments -> " + LimitObiektow + ": " + n);
+        return n;
     }
 
     private static int ZmienneImt(ModuleDefinition mod, List<string> raport)
@@ -686,9 +761,29 @@ public static class PrzerobkaModu
         return ile;
     }
 
+    // Improved Public Transport 3 has a copy of Stops and Stations: people waiting at a stop are counted in ushort[32768]
+    // indexed by node number, and citizens are visited in 16 steps of 4096. The field name says nothing about nodes, so the
+    // general rule misses it: a stop on node 32 768 or higher -> IndexOutOfRangeException in OnBeforeSimulationTick.
+    // The standalone mod is handled at run time (ZgodnoscPrzystanki); IPT 4 counts in its own way and skips such stops.
+    private static int PassengerLimiter(ModuleDefinition mod, List<string> raport)
+    {
+        int n = 0;
+        if (mod.Assembly?.Name.Name != "ImprovedPublicTransport3") return 0;
+        foreach (var t in AnalizaId.Wszystkie(mod.Types).Where(x => x.FullName == "StopsAndStations.PassengerCountLimiter"))
+            foreach (var m in t.Methods.Where(x => x.HasBody))
+                foreach (var i in m.Body.Instructions)
+                {
+                    if (i.OpCode.Code != Mono.Cecil.Cil.Code.Ldc_I4 || !(i.Operand is int v)) continue;
+                    if (v == 32768 && i.Next?.OpCode.Code == Mono.Cecil.Cil.Code.Newarr) { i.Operand = LimitObiektow; n++; }
+                    else if (v == 4096 && i.Next?.OpCode.Code == Mono.Cecil.Cil.Code.Mul) { i.Operand = LimitObiektow / 16; n++; }
+                }
+        if (n > 0) raport.Add("IPT 3: people waiting per node -> " + LimitObiektow + ": " + n);
+        return n;
+    }
+
     public static int StaleOgolneModu(ModuleDefinition mod, List<string> raport)
     {
-        int ile = KianFastSegmentList(mod, raport), petli = 0;
+        int ile = KianFastSegmentList(mod, raport) + PassengerLimiter(mod, raport), petli = 0;
         var licz = new Dictionary<int, int>();
         foreach (var t in AnalizaId.Wszystkie(mod.Types))
             foreach (var m in t.Methods.Where(x => x.HasBody))

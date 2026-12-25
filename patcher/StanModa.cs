@@ -20,7 +20,7 @@ namespace LimityBezGranic.Patch
             try
             {
                 var plik = Path.Combine(daneGry, "userGameState.cgs");
-                if (File.Exists(plik) && WylaczonyWGrze(plik, idModa)) return "wyłączony w Menedżerze zawartości";
+                if (File.Exists(plik) && WylaczonyWGrze(plik, idModa, true, n => FolderExists(daneGry, n))) return "wyłączony w Menedżerze zawartości";
             }
             catch { }
             try { if (Odsubskrybowany(folderSkyve, idModa)) return "odsubskrybowany na Steamie"; }
@@ -58,6 +58,16 @@ namespace LimityBezGranic.Patch
             return !KopiaLokalna(dane) && !KopiaLokalna(Path.Combine(gra, "Files\\Mods"));
         }
 
+        // A local copy in Addons\Mods or Files\Mods. When a folder cannot be checked: true (as before).
+        private static bool FolderExists(string daneGry, string name)
+        {
+            try
+            {
+                return Directory.Exists(Path.Combine(Path.Combine(daneGry, "Addons\\Mods"), name)) || Directory.Exists(Path.Combine(Path.Combine(Directory.GetCurrentDirectory(), "Files\\Mods"), name));
+            }
+            catch { return true; }
+        }
+
         private static bool KopiaLokalna(string mody)
         {
             return Directory.Exists(mody) && Directory.GetFiles(mody, "LimityBezGranic.dll", SearchOption.AllDirectories).Length > 0;
@@ -82,7 +92,12 @@ namespace LimityBezGranic.Patch
         // Klucze gry: „<folder moda><skrót ścieżki>.enabled”. Skrót zależy od ścieżki, więc mogą zostać stare wpisy:
         // wyłączony = jest wpis i ŻADEN nie mówi „włączony”. Kopia lokalna (LimityBezGranic…) też liczy się jako włączona.
         public static bool WylaczonyWGrze(string plik, string idModa) { return WylaczonyWGrze(plik, idModa, true); }
-        public static bool WylaczonyWGrze(string plik, string idModa, bool nasz)
+        public static bool WylaczonyWGrze(string plik, string idModa, bool nasz) { return WylaczonyWGrze(plik, idModa, nasz, null); }
+
+        // folderExists: an "enabled" entry left by a deleted local copy (LimityBezGranic1279272626 = True) must not count.
+        // The game never removes such entries, so a mod switched off by the player looked switched on, the patch changed the
+        // game and the mod itself was not there to match it. Entries of existing folders work as before.
+        public static bool WylaczonyWGrze(string plik, string idModa, bool nasz, Func<string, bool> folderExists)
         {
             bool jest = false;
             using (var fs = new FileStream(plik, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -92,11 +107,14 @@ namespace LimityBezGranic.Patch
                 if (r.ReadUInt16() < 2) return false;
                 for (int n = r.ReadInt32(); n > 0; n--) { r.ReadString(); r.ReadInt32(); }
                 var wzor = new Regex("^(" + idModa + (nasz ? "|LimityBezGranic" : "") + @")-?\d+\.enabled$");
+                // The Workshop entry always counts: only names of local copies are checked against the disk.
+                var workshop = new Regex("^" + idModa + @"-?\d+\.enabled$");
                 for (int n = r.ReadInt32(); n > 0; n--)
                 {
                     var klucz = r.ReadString();
                     bool v = r.ReadBoolean();
                     if (!wzor.IsMatch(klucz)) continue;
+                    if (v && folderExists != null && !workshop.IsMatch(klucz) && !folderExists(klucz.Substring(0, "LimityBezGranic".Length))) continue;
                     if (v) return false;
                     jest = true;
                 }

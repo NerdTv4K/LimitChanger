@@ -32,6 +32,7 @@ internal static class Program
         try
         {
             Uruchom();
+            ErrorWindowTest.Run(Blad);
         }
         catch (Exception e)
         {

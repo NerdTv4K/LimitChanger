@@ -258,6 +258,16 @@ namespace LimityBezGranic.Patch
                 var zostaja = new Dictionary<string, string>(nowy, StringComparer.OrdinalIgnoreCase);
                 foreach (var kv in spis)
                     if (!nowy.ContainsKey(kv.Key) && !Przywroc(kv.Key, kv.Value)) zostaja[kv.Key] = kv.Value;
+                // Converted files missing from the list (lost, emptied or restored by hand) but still with our backup next to
+                // them. They used to stay converted, and an unconverted game failed on them with MissingFieldException.
+                foreach (var d in ConvertedFiles(gamePaths))
+                {
+                    if (nowy.ContainsKey(d) || spis.ContainsKey(d)) continue;
+                    // Without the list only the file times tell our conversion from a newer version of the mod. When they do
+                    // not say "ours", both files stay: deleting the backup could lose the only original.
+                    if (File.Exists(d) && !NaszaPrzerobka(d, null)) { Stan.Log("Backup without a list entry, the DLL does not look like our conversion - both left alone: " + d); continue; }
+                    if (!Przywroc(d, null)) zostaja[d] = "?";
+                }
                 File.WriteAllLines(spisPlik, zostaja.Select(kv => kv.Key + "|" + kv.Value).ToArray());
                 Stan.Log(podmieniac ? "Mody: podmienionych DLL " + nowy.Count : "Mody: oryginały przywrócone (" + spis.Count + ")");
             }
@@ -361,6 +371,24 @@ namespace LimityBezGranic.Patch
                 return true;
             }
             catch (Exception e) { Stan.Log("BŁĄD przywracania " + sciezka + " (kopia zostaje, ponowię przy starcie): " + e.Message); return false; }
+        }
+
+        // Every mod DLL that has our backup (*.dll.lbg_oryginal) next to it.
+        private static List<string> ConvertedFiles(IPaths gamePaths)
+        {
+            var found = new List<string>();
+            foreach (var root in new[] { gamePaths.WorkshopModsPath, gamePaths.AppDataModsPath, gamePaths.FilesModsPath })
+            {
+                try
+                {
+                    if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                    foreach (var folder in Directory.GetDirectories(root))
+                        foreach (var k in Directory.GetFiles(folder, "*.dll" + Kopia, SearchOption.TopDirectoryOnly))
+                            found.Add(k.Substring(0, k.Length - Kopia.Length));
+                }
+                catch (Exception e) { Stan.Log("BŁĄD szukania kopii w " + root + ": " + e.Message); }
+            }
+            return found;
         }
 
         // Oryginalne bajty DLL modów, folder po folderze: z kopii, jeśli plik to nasza wcześniejsza przeróbka;

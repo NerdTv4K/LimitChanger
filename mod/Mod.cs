@@ -23,6 +23,7 @@ namespace LimityBezGranic
             Zgoda.PytajWMenu();
             HarmonyHelper.DoOnHarmonyReady(() =>
             {
+                try { ErrorWindowLog.Apply(); } catch (System.Exception e) { Log.Blad("Error window log: " + e.Message); }
                 Latki.Zastosuj();
                 try { ZgodnoscKian.Zastosuj(); } catch (System.Exception e) { Log.Blad("KianCommons: " + e.Message); }
                 try { ZgodnoscAr.Zastosuj(); } catch (System.Exception e) { Log.Blad("Adaptive Roads: " + e.Message); }

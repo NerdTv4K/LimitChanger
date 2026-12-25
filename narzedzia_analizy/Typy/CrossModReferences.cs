@@ -28,11 +28,13 @@ public static class CrossModReferences
         var byName = all.Where(d => d.Module.Assembly != null).GroupBy(d => d.Module.Assembly.Name.Name).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var caller in all)
         {
-            var targets = new Dictionary<string, Dll>();
+            var targets = new Dictionary<string, List<Dll>>();
             foreach (var r in caller.Module.AssemblyReferences)
                 if (byName.TryGetValue(r.Name, out var found))
-                    // Two copies of one mod on the disk: the version the caller was built for, otherwise the newest.
-                    targets[r.Name] = found.OrderByDescending(d => d.Module.Assembly.Name.Version == r.Version).ThenByDescending(d => d.Module.Assembly.Name.Version).First();
+                    // Several DLLs of one name on the disk: the version the caller was built for first, then from the newest.
+                    // Which one is asked is decided in Wrong: the first that has the class. Two different mods can share a DLL
+                    // name (Transport Lines Manager by Klyte45 and by t1a2l), and the newest may be the one that is not called.
+                    targets[r.Name] = found.OrderByDescending(d => d.Module.Assembly.Name.Version == r.Version).ThenByDescending(d => d.Module.Assembly.Name.Version).ToList();
             if (targets.Count == 0) continue;
             if (!caller.Module.GetMemberReferences().Any(m => Wrong(m, targets) != null)) continue;
             // Something does not match: read this DLL whole and repair the references its code uses.
@@ -66,13 +68,17 @@ public static class CrossModReferences
     private static ModuleDefinition Read(byte[] b, IAssemblyResolver r, ReadingMode mode) =>
         ModuleDefinition.ReadModule(new MemoryStream(b), new ReaderParameters { AssemblyResolver = r, ReadingMode = mode });
 
+    private static Dictionary<string, TypeDefinition> Types(Dll dll) =>
+        dll.Types ?? (dll.Types = AnalizaId.Wszystkie(dll.Module.Types).GroupBy(t => t.FullName).ToDictionary(x => x.Key, x => x.First()));
+
     // null = the reference is fine (or not ours to judge); otherwise the member it should point to.
-    private static MemberReference Wrong(MemberReference m, Dictionary<string, Dll> targets)
+    private static MemberReference Wrong(MemberReference m, Dictionary<string, List<Dll>> targets)
     {
         var declaring = m.DeclaringType is GenericInstanceType g ? g.ElementType : m.DeclaringType;
         if (declaring == null || m is MethodDefinition || m is FieldDefinition) return null;
-        if (!(declaring.Scope is AssemblyNameReference scope) || !targets.TryGetValue(scope.Name, out var dll)) return null;
-        if (dll.Types == null) dll.Types = AnalizaId.Wszystkie(dll.Module.Types).GroupBy(t => t.FullName).ToDictionary(x => x.Key, x => x.First());
+        if (!(declaring.Scope is AssemblyNameReference scope) || !targets.TryGetValue(scope.Name, out var dlls)) return null;
+        var dll = dlls.FirstOrDefault(d => Types(d).ContainsKey(declaring.FullName));
+        if (dll == null) return null;
         for (string name = declaring.FullName; name != null && dll.Types.TryGetValue(name, out var type); name = (type.BaseType is GenericInstanceType b ? b.ElementType : type.BaseType)?.FullName)
         {
             if (m is MethodReference mr)
