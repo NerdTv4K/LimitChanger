@@ -79,6 +79,7 @@ internal static class Program
         TestTranspilera(komunikaty);
         TestPokrycia();
         TestTablic();
+        TestIndeksowTmpe();
         TestUchwytow();
         TestLicznikow();
         Test81Tiles();
@@ -328,6 +329,26 @@ internal static class Program
     }
 
     // ---------- 3. Tablice ----------
+    private static void TestIndeksowTmpe()
+    {
+        foreach (var rodzaj in new[] { typeof(ushort), typeof(int), typeof(uint) })
+        {
+            var ctor = typeof(IndeksTestowy).GetConstructor(new[] { rodzaj });
+            var tablica = new IndeksTestowy[65538];
+            tablica[0] = new IndeksTestowy(123);
+            if (!ZgodnoscTmpe.WypelnijIndeksy(tablica, 2, ctor)) Blad("Brak szybkiej inicjalizacji " + rodzaj);
+            if (tablica[0].Id != 123 || tablica[1].Id != 0) Blad("Nadpisano stare elementy " + rodzaj);
+            for (int i = 2; i < tablica.Length; i++)
+                if (tablica[i].Id != (rodzaj == typeof(ushort) ? unchecked((ushort)i) : i))
+                {
+                    Blad("Zły indeks " + i + " dla " + rodzaj);
+                    break;
+                }
+        }
+        var inny = typeof(IndeksTestowy).GetConstructor(new[] { typeof(long) });
+        if (ZgodnoscTmpe.WypelnijIndeksy(new IndeksTestowy[1], 0, inny)) Blad("Nieobsługiwany typ indeksu");
+    }
+
     private static void TestTablic()
     {
         Console.WriteLine();
@@ -377,4 +398,14 @@ internal static class Program
         // Najwyższy uchwyt: węzeł 65 535 i specjalny kolor wyścigu.
         if (Siatka.UchwytWezly + 65535 >= Siatka.LiczbaUchwytow || Siatka.UchwytTrasy + 256 >= Siatka.LiczbaUchwytow) Blad("Uchwyt poza tablicą");
     }
+}
+
+// Publiczny typ z innego zestawu, tak jak struktury rozszerzeń TM:PE.
+public struct IndeksTestowy
+{
+    public readonly long Id;
+    public IndeksTestowy(ushort id) { Id = id; }
+    public IndeksTestowy(int id) { Id = id; }
+    public IndeksTestowy(uint id) { Id = id; }
+    public IndeksTestowy(long id) { Id = id; }
 }

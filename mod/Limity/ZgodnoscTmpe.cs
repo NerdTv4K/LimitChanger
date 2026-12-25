@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Reflection;
+using System.Reflection.Emit;
 using ColossalFramework;
 
 namespace LimityBezGranic
@@ -114,7 +115,7 @@ namespace LimityBezGranic
                     var p = c.GetParameters();
                     if (p.Length == 1 && (p[0].ParameterType == typeof(uint) || p[0].ParameterType == typeof(ushort) || p[0].ParameterType == typeof(int))) { ctor = c; break; }
                 }
-            if (ctor != null)
+            if (ctor != null && !WypelnijIndeksy(nowa, stara.Length, ctor))
             {
                 var pt = ctor.GetParameters()[0].ParameterType;
                 var arg = new object[1];
@@ -127,6 +128,62 @@ namespace LimityBezGranic
             pole.SetValue(inst, nowa);
             Log.Info("TM:PE: " + typ.Name + "." + nazwaPola + " " + stara.Length + " → " + rozmiar);
             return 1;
+        }
+
+        // Odpowiednik tablica[i] = new T(i) bez pakowania argumentu i wyniku dla każdego elementu.
+        // Tworzymy pętlę raz na powiększenie tablicy, bez przechowywania typów obcego moda w pamięci podręcznej.
+        internal static bool WypelnijIndeksy(Array tablica, int od, ConstructorInfo ctor)
+        {
+            var typ = ctor.DeclaringType;
+            if (!ctor.IsPublic || ctor.IsStatic || !typ.IsValueType || !typ.IsVisible ||
+                typ.ContainsGenericParameters || tablica.GetType() != typ.MakeArrayType()) return false;
+            var parametry = ctor.GetParameters();
+            if (parametry.Length != 1) return false;
+            var id = parametry[0].ParameterType;
+            if (id != typeof(uint) && id != typeof(int) && id != typeof(ushort)) return false;
+
+            Action<Array, int, int> wypelnij;
+            try
+            {
+                var metoda = new DynamicMethod("WypelnijIndeksy", typeof(void),
+                    new[] { typeof(Array), typeof(int), typeof(int) }, typeof(ZgodnoscTmpe).Module, false);
+                var il = metoda.GetILGenerator();
+                il.DeclareLocal(tablica.GetType());
+                il.DeclareLocal(typeof(int));
+                var petla = il.DefineLabel();
+                var warunek = il.DefineLabel();
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Castclass, tablica.GetType());
+                il.Emit(OpCodes.Stloc_0);
+                il.Emit(OpCodes.Ldarg_1);
+                il.Emit(OpCodes.Stloc_1);
+                il.Emit(OpCodes.Br, warunek);
+
+                il.MarkLabel(petla);
+                il.Emit(OpCodes.Ldloc_0);
+                il.Emit(OpCodes.Ldloc_1);
+                il.Emit(OpCodes.Ldloc_1);
+                if (id == typeof(ushort)) il.Emit(OpCodes.Conv_U2);
+                il.Emit(OpCodes.Newobj, ctor);
+                il.Emit(OpCodes.Stelem, typ);
+                il.Emit(OpCodes.Ldloc_1);
+                il.Emit(OpCodes.Ldc_I4_1);
+                il.Emit(OpCodes.Add);
+                il.Emit(OpCodes.Stloc_1);
+
+                il.MarkLabel(warunek);
+                il.Emit(OpCodes.Ldloc_1);
+                il.Emit(OpCodes.Ldarg_2);
+                il.Emit(OpCodes.Blt, petla);
+                il.Emit(OpCodes.Ret);
+                wypelnij = (Action<Array, int, int>)metoda.CreateDelegate(typeof(Action<Array, int, int>));
+                wypelnij(tablica, 0, 0); // Sprawdź JIT na pustym zakresie, bez wywołania konstruktora.
+            }
+            catch (Exception) { return false; } // Pozostaje dotychczasowa ścieżka przez refleksję.
+
+            // Błąd konstruktora ma przerwać powiększanie. Nie uruchamiaj go drugi raz przez refleksję.
+            wypelnij(tablica, od, tablica.Length);
+            return true;
         }
     }
 }
